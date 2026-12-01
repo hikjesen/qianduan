@@ -123,10 +123,20 @@
       ctx.globalAlpha = 1;
     }
 
-    stars(scene, theme, t) {
+    stars(scene, theme, t, phase) {
       const { ctx, width: w, height: h, unit: u } = this;
       const sx = w / 576, sy = h / designHeight;
       const dark = theme === "dark";
+      const focus = !dark && data.scenes[scene].light.focus;
+      let focusX, focusY;
+      if (focus) {
+        const position = samplePosition(phase, focus.length);
+        const index = Math.floor(position);
+        const mix = position - index;
+        const a = focus[index], b = focus[Math.min(index + 1, focus.length - 1)];
+        focusX = a[0] + (b[0] - a[0]) * mix;
+        focusY = a[1] + (b[1] - a[1]) * mix;
+      }
       ctx.save();
       ctx.translate(this.pan.x * 2 * u, this.pan.y * 2 * u);
       const stars = data.scenes[scene].stars[theme];
@@ -134,7 +144,7 @@
         const [x, y, contrast, diameter] = stars[i];
         const alpha = Math.abs(contrast) / 100 * (.90 + .10 * Math.sin(t * 1.55 + x));
         const s = diameter * .1 * u;
-        ctx.fillStyle = contrast < 0 ? "#16151d" : "#fcfcf7";
+        ctx.fillStyle = contrast < 0 ? (dark ? "#16151d" : "#353a4b") : "#fcfcf7";
         ctx.globalAlpha = alpha * .32;
         ctx.fillRect(x * sx - s * .76, y * sy - s * .76, s * 1.52, s * 1.52);
         ctx.globalAlpha = alpha;
@@ -143,6 +153,17 @@
           ctx.fillStyle = i % 12 ? "#75bcea" : "#d79472";
           ctx.globalAlpha = alpha * .4;
           ctx.fillRect(x * sx + s / 2, y * sy, s * .7, s);
+        }
+        if (focus && contrast > 40) {
+          const catchLight = 1 - ((x - focusX) / 76) ** 2 - ((y - focusY) / 57) ** 2;
+          if (catchLight > .09) {
+            const shine = catchLight ** 2;
+            const radius = (3 + 7 * shine) * u;
+            ctx.globalAlpha = .48 * shine;
+            glint(ctx, x * sx + .9 * u, y * sy + u, radius * 1.17, "#768bad");
+            ctx.globalAlpha = .92 * shine;
+            glint(ctx, x * sx, y * sy, radius, "#fffdf2");
+          }
         }
       }
       const count = Math.min(this.dust.length, Math.round((scene === "cover" ? 88 : 56) * Math.sqrt(sx / sy)));
@@ -276,7 +297,7 @@
       this.pan.x += (this.target.x - this.pan.x) * .1;
       this.pan.y += (this.target.y - this.pan.y) * .1;
       this.optics(scene, theme, phase);
-      this.stars(scene, theme, time);
+      this.stars(scene, theme, time, phase);
       if (scene === "cover") this.strips(theme, phase, sweep);
       this.paper(scene, theme);
     }

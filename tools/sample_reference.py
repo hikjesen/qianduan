@@ -12,6 +12,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 from scipy import ndimage as ndi
+from daylight import develop_daylight
 
 
 ASSETS = Path(__file__).resolve().parents[1] / "assets"
@@ -46,25 +47,36 @@ def sampled_frames(path, start, duration):
             raise RuntimeError("FFmpeg could not decode the reference")
 
 
-def edge_profile(image):
+def edge_profile(image, *, clear_light_marks=False):
     gray = ndi.uniform_filter1d(image.mean(axis=2), 5, axis=1)
     left = np.median(gray[:, 12:150], axis=1)
     right = np.median(gray[:, 450:570], axis=1)
     threshold = 0.51 * left + 0.49 * right
     start = 155
     crossed = gray[:, start:] < threshold[:, None]
+    if clear_light_marks:
+        # Letter strokes and the fixed crosshair are dark on this exposure.
+        # A solid ink strip continues horizontally beyond isolated marks.
+        crossed[12:48, :185 - start] = False
+        crossed[480:525, 195 - start:232 - start] = False
+        crossed = ndi.binary_closing(crossed, structure=np.ones((1, 3)))
+        crossed = ndi.binary_opening(crossed, structure=np.ones((1, 10)))
     edge = np.argmax(crossed, axis=1) + start
     return np.where(crossed.any(axis=1), edge, 410)
 
 
-def light_field(frame, scene):
+def light_field(frame, scene, *, daylight=False):
     config = SCENES[scene]
     depth = config["depth"]
     rgb = frame[config["top"]:config["top"] + depth]
     yy, xx = np.ogrid[:depth, :WIDTH]
     valid = np.ones((depth, WIDTH), dtype=bool)
     if scene == "cover":
-        valid &= xx < edge_profile(rgb)[:, None] - 9
+        valid &= xx < edge_profile(rgb, clear_light_marks=daylight)[:, None] - 9
+        if daylight:
+            gray = rgb.mean(axis=2)
+            ink = gray < np.median(gray[:, 12:150], axis=1)[:, None] - 46
+            valid &= ~ndi.binary_dilation(ink, iterations=4)
         valid[14:46, 17:182] = False
         valid[661:] = False
     else:
@@ -94,11 +106,26 @@ def light_field(frame, scene):
     mapped = np.where(abs(mapped - median) > 12, .8 * median + .2 * mapped, mapped)
     smooth = ndi.gaussian_filter(mapped, (2.5, 2.5, 0))
     mapped = np.where(good[:, :, None], mapped, smooth)
+    if daylight and scene == "cover":
+        # Carry a soft row colour under the moving ink. A single edge pixel
+        # extrapolated far into the occluded area would leave a coloured wedge.
+        col = np.arange(size[0])
+        last_good = np.max(np.where(good, col, 0), axis=1)
+        weights = good * np.exp(-.5 * ((col - last_good[:, None] + 10) / 11) ** 2)
+        mass = weights.sum(axis=1)
+        rows = (mapped * weights[:, :, None]).sum(axis=1) / np.maximum(mass[:, None], .001)
+        nearest_row = ndi.distance_transform_edt(mass < .001, return_distances=False, return_indices=True)[0]
+        extension = ndi.gaussian_filter1d(rows[nearest_row], 3.5, axis=0)
+        fade = np.clip((ndi.distance_transform_edt(~good) - 3) / 18, 0, 1)[:, :, None]
+        mapped += fade * (extension[:, None, :] - mapped)
     return np.uint8(np.clip(mapped, 0, 255))
 
 
 def atlas(path, scene, theme, start, duration):
-    tiles = [light_field(frame, scene) for frame in sampled_frames(path, start, duration)]
+    tiles = [light_field(frame, scene, daylight=theme == "light") for frame in sampled_frames(path, start, duration)]
+    metadata = {}
+    if theme == "light":
+        tiles, metadata["focus"] = develop_daylight(tiles, scene, RATE)
     h, w = tiles[0].shape[:2]
     tw, th = w + 2 * GUTTER, h + 2 * GUTTER
     rows = (len(tiles) + COLS - 1) // COLS
@@ -108,7 +135,7 @@ def atlas(path, scene, theme, start, duration):
         sheet.paste(Image.fromarray(padded), ((index % COLS) * tw, (index // COLS) * th))
     filename = f"{scene}-{theme}.webp"
     sheet.save(ASSETS / filename, quality=88, method=5)
-    return dict(file=filename, count=len(tiles), width=w, height=h)
+    return dict(file=filename, count=len(tiles), width=w, height=h, **metadata)
 
 
 def stars(frames, scene, reference_edge):
@@ -264,7 +291,7 @@ def main():
             "stars": {theme: stars([frame_at(path, t) for t in times], name, ref_edge)
                       for theme, times in [("light", [3, 1.2, 2.25]), ("dark", [7.1, 6.15, 7.8])]},
         }
-        print(name, meta[name]["light"], meta[name]["dark"], flush=True)
+        print(name, {theme: meta[name][theme]["count"] for theme in ("light", "dark")}, flush=True)
     profiles = {}
     edge_times = {
         "light": [0, .5, 1, 1.5, 2, 2.5, 3, 3.5, 4, 4.3],
@@ -275,7 +302,7 @@ def main():
         for moment in times:
             time = moment if theme == "light" else SCENES["cover"]["dark"] + max(1, moment)
             rgb = frame_at(args.cover, time)[75:75 + 714]
-            rows.append(edge_profile(rgb)[::2].tolist())
+            rows.append(edge_profile(rgb, clear_light_marks=theme == "light")[::2].tolist())
         profiles[theme] = {"times": times, "rows": rows}
     small_marks(frame_at(args.cover, 3), frame_at(args.cover, 7.1))
     print_layers(args.cover, args.ash)
