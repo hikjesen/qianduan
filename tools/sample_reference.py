@@ -1,0 +1,193 @@
+"""Rebuild the optical samples and small marks from the two original captures.
+
+Usage: python tools/sample_reference.py path/to/cover.mp4 path/to/ash.mp4
+Requires FFmpeg on PATH, NumPy, Pillow and SciPy. The site itself is static.
+"""
+
+import argparse
+import json
+import subprocess
+from pathlib import Path
+
+import numpy as np
+from PIL import Image
+from scipy import ndimage as ndi
+
+
+ASSETS = Path(__file__).resolve().parents[1] / "assets"
+WIDTH, HEIGHT = 576, 1280
+COLS, GUTTER, RATE = 8, 2, 8
+# Frame numbers refer to the first stable dark image in each 30 fps recording.
+SCENES = {
+    "cover": {"top": 75, "depth": 715, "dark": 137 / 30, "light_end": 130 / 30},
+    "ash": {"top": 78, "depth": 974, "dark": 130 / 30, "light_end": 129 / 30},
+}
+
+
+def frame_at(path, time):
+    raw = subprocess.check_output([
+        "ffmpeg", "-v", "error", "-ss", str(time), "-i", str(path), "-frames:v", "1",
+        "-pix_fmt", "rgb24", "-f", "rawvideo", "-",
+    ])
+    return np.frombuffer(raw, np.uint8).reshape(HEIGHT, WIDTH, 3)
+
+
+def sampled_frames(path, start, duration):
+    command = [
+        "ffmpeg", "-v", "error", "-ss", str(start), "-i", str(path), "-an",
+        "-t", str(duration), "-vf", f"fps={RATE}:round=near", "-pix_fmt", "rgb24",
+        "-f", "rawvideo", "-",
+    ]
+    with subprocess.Popen(command, stdout=subprocess.PIPE) as decoder:
+        while raw := decoder.stdout.read(WIDTH * HEIGHT * 3):
+            yield np.frombuffer(raw, np.uint8).reshape(HEIGHT, WIDTH, 3)
+        if decoder.wait():
+            raise RuntimeError("FFmpeg could not decode the reference")
+
+
+def edge_profile(image):
+    gray = ndi.uniform_filter1d(image.mean(axis=2), 5, axis=1)
+    left = np.median(gray[:, 12:150], axis=1)
+    right = np.median(gray[:, 450:570], axis=1)
+    threshold = 0.51 * left + 0.49 * right
+    start = 155
+    crossed = gray[:, start:] < threshold[:, None]
+    edge = np.argmax(crossed, axis=1) + start
+    return np.where(crossed.any(axis=1), edge, 410)
+
+
+def light_field(frame, scene):
+    config = SCENES[scene]
+    depth = config["depth"]
+    rgb = frame[config["top"]:config["top"] + depth]
+    yy, xx = np.ogrid[:depth, :WIDTH]
+    valid = np.ones((depth, WIDTH), dtype=bool)
+    if scene == "cover":
+        valid &= xx < edge_profile(rgb)[:, None] - 9
+        valid[14:46, 17:182] = False
+        valid[661:] = False
+    else:
+        valid[25:65, 20:316] = False
+        valid[24:65, 474:570] = False
+        valid[75:105, 430:570] = False
+        valid[919:] = False
+    for x, y, radius in [(116, 201, 24), (213, 502, 17)]:
+        valid &= (xx - x) ** 2 + (yy - y) ** 2 > radius ** 2
+
+    # Downsample irradiance only. Masked glyphs, controls and the foreground
+    # silhouette cannot enter the texture. The nearest valid colour extends
+    # underneath the separately drawn foreground.
+    size = (180, round(depth * 180 / WIDTH))
+    weight = np.asarray(Image.fromarray(valid.astype("float32")).resize(size, Image.Resampling.BOX))
+    planes = []
+    for channel in range(3):
+        clean = rgb[:, :, channel].astype("float32") * valid
+        plane = np.asarray(Image.fromarray(clean).resize(size, Image.Resampling.BOX))
+        planes.append(plane / np.maximum(weight, 0.001))
+    mapped = np.stack(planes, axis=2)
+    good = weight > 0.90
+    nearest = ndi.distance_transform_edt(~good, return_distances=False, return_indices=True)
+    mapped = mapped[tuple(nearest)]
+    # Remove isolated sub-pixel sparks while preserving the optical ridges.
+    median = ndi.median_filter(mapped, size=(3, 3, 1))
+    mapped = np.where(abs(mapped - median) > 7, median, mapped)
+    smooth = ndi.gaussian_filter(mapped, (2.5, 2.5, 0))
+    mapped = np.where(good[:, :, None], mapped, smooth)
+    return np.uint8(np.clip(mapped, 0, 255))
+
+
+def atlas(path, scene, theme, start, duration):
+    tiles = [light_field(frame, scene) for frame in sampled_frames(path, start, duration)]
+    h, w = tiles[0].shape[:2]
+    tw, th = w + 2 * GUTTER, h + 2 * GUTTER
+    rows = (len(tiles) + COLS - 1) // COLS
+    sheet = Image.new("RGB", (COLS * tw, rows * th))
+    for index, tile in enumerate(tiles):
+        padded = np.pad(tile, ((GUTTER, GUTTER), (GUTTER, GUTTER), (0, 0)), mode="edge")
+        sheet.paste(Image.fromarray(padded), ((index % COLS) * tw, (index // COLS) * th))
+    filename = f"{scene}-{theme}.webp"
+    sheet.save(ASSETS / filename, quality=88, method=5)
+    return dict(file=filename, count=len(tiles), width=w, height=h)
+
+
+def stars(frames, scene):
+    top = SCENES[scene]["top"]
+    limit = 649 if scene == "cover" else 900
+    residuals = []
+    for frame in frames:
+        plane = frame[top:top + limit].mean(axis=2)
+        residuals.append(plane - ndi.gaussian_filter(plane, 2.8))
+    peaks = np.median(residuals, axis=0)
+    local = peaks == ndi.maximum_filter(peaks, 11)
+    yy, xx = np.nonzero(local & (peaks > 4.9))
+    records = []
+    for y, x in zip(yy, xx):
+        if scene == "cover" and (x > 290 or (y < 45 and x < 184)):
+            continue
+        if scene == "ash" and ((y < 72 and (x < 320 or x > 470)) or (y < 110 and x > 423)):
+            continue
+        if min(x, 575 - x, y, limit - y) < 6:
+            continue
+        if any(np.hypot(x - cx, y - cy) < r for cx, cy, r in [(116, 201, 27), (213, 502, 19)]):
+            continue
+        records.append([int(x), int(y), int(min(100, peaks[y, x]))])
+    return sorted(records, key=lambda p: -p[2])[:190]
+
+
+def small_marks(light, dark):
+    # Two exposures let us remove the paper from the blue print without
+    # losing the faint ridges around its perimeter.
+    box = np.s_[1073:1135, 269:315, :]
+    a, b = light[box].astype(float), dark[box].astype(float)
+    paper = np.median(light[1080:1130, 321:332], axis=(0, 1))
+    ink = np.median(dark[1080:1130, 321:332], axis=(0, 1))
+    alpha = np.clip(1 - np.median((a - b) / np.maximum(paper - ink, 1), axis=2), 0, 1)
+    yy, xx = np.ogrid[:alpha.shape[0], :alpha.shape[1]]
+    alpha[((xx - 23) / 22.7) ** 2 + ((yy - 31) / 30.8) ** 2 > 1.03] = 0
+    alpha[alpha < 0.038] = 0
+    for name, pixels, background in [("light", a, paper), ("dark", b, ink)]:
+        foreground = (pixels - (1 - alpha[:, :, None]) * background) / np.maximum(alpha[:, :, None], .001)
+        rgba = np.dstack([np.clip(foreground, 0, 255), alpha * 255]).astype("uint8")
+        Image.fromarray(rgba).save(ASSETS / f"fingerprint-{name}.png", optimize=True)
+
+    gray = dark[863:919, 243:340].mean(axis=2)
+    opacity = np.uint8(np.clip((gray - 12) / 230, 0, 1) * 255)
+    white = Image.new("RGBA", (opacity.shape[1], opacity.shape[0]), "white")
+    white.putalpha(Image.fromarray(opacity))
+    white.save(ASSETS / "infinity.png", optimize=True)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("cover", type=Path)
+    parser.add_argument("ash", type=Path)
+    args = parser.parse_args()
+    ASSETS.mkdir(exist_ok=True)
+    meta = {}
+    for name, path in vars(args).items():
+        cfg = SCENES[name]
+        end = float(subprocess.check_output([
+            "ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries",
+            "stream=duration", "-of", "csv=p=0", str(path),
+        ]))
+        meta[name] = {
+            "depth": cfg["depth"], "switchAt": cfg["dark"], "end": end,
+            "light": atlas(path, name, "light", 0, cfg["light_end"]),
+            "dark": atlas(path, name, "dark", cfg["dark"], end - cfg["dark"]),
+            "stars": stars([frame_at(path, t) for t in [5.1, 6.35, 7.1, 7.8, 8.3]], name),
+        }
+        print(name, meta[name]["light"], meta[name]["dark"], flush=True)
+    profiles = []
+    for time in [.3, 1.2, 2.5, 3.7]:
+        rgb = frame_at(args.cover, time)[75:75 + 714]
+        profiles.append(edge_profile(rgb)[::2].tolist())
+    small_marks(frame_at(args.cover, 3), frame_at(args.cover, 7.1))
+    data = dict(rate=RATE, columns=COLS, gutter=GUTTER, scenes=meta, edges=profiles)
+    (ASSETS / "optics-data.js").write_text(
+        "// Generated by tools/sample_reference.py\nwindow.OPTICS = " +
+        json.dumps(data, separators=(",", ":")) + ";\n", encoding="utf-8"
+    )
+
+
+if __name__ == "__main__":
+    main()
