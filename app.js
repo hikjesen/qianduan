@@ -8,6 +8,7 @@
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
   const slider = document.getElementById("seek");
   const fps = document.getElementById("fps");
+  const coverSwitch = document.querySelector(".cover-theme");
   const status = document.getElementById("status");
   const themeButtons = [...document.querySelectorAll("[data-set-theme]")];
   const motionButtons = [...document.querySelectorAll('[data-action="motion"]')];
@@ -47,9 +48,13 @@
   }
 
   function sweepAt(relative) {
-    if (relative < -.2 || relative > .115) return 0;
-    return relative < 0 ? Math.sin((relative + .2) / .2 * Math.PI * .5)
-      : Math.max(0, 1 - relative / .115) ** 2;
+    const t = relative + .2;
+    if (t < 0 || t >= 1.18) return 0;
+    // The first exposed scan is closed. Successive held frames reopen it.
+    const holds = [.83, .435, .41, .31, .17, .15, .125, .065];
+    const step = Math.floor(t * 15 + 1e-6);
+    if (step < holds.length) return holds[step];
+    return .054 * Math.max(0, 1 - (t - 8 / 15) / .647) ** 2;
   }
 
   function frame(now) {
@@ -67,13 +72,18 @@
         phase = scan.phase;
       }
       sweep = sweepAt(offset);
-      if (offset >= .115) scan = null;
+      if (offset >= .98) scan = null;
     } else if (scene === "cover" && !pinned && !reduced.matches) {
       sweep = sweepAt(elapsed - info.switchAt);
     }
     paintTheme(theme);
     field.draw(scene, theme, elapsed, phase, sweep);
-    if (scene === "cover") document.querySelector(".log").style.opacity = String(.77 - .45 * sweep);
+    if (scene === "cover") {
+      if (sweep) {
+        const cut = coverSwitch.offsetLeft + coverSwitch.offsetWidth - field.edge[14];
+        coverSwitch.style.clipPath = "inset(0 " + Math.max(0, cut) + "px 0 0)";
+      } else if (coverSwitch.style.clipPath) coverSwitch.style.clipPath = "";
+    }
     if (playing) {
       totalFrames++;
       if (now - sampleStart >= 720) {
@@ -139,14 +149,16 @@
     if (id !== routeId) return;
     ready = true;
     root.dataset.assets = loaded.every(Boolean) ? "ready" : "partial";
-    root.dataset.ready = "true";
+    cancelAnimationFrame(request);
+    request = 0;
     previous = null;
     sampleStart = performance.now();
     if (!initial) {
       const focus = document.querySelector(scene === "cover" ? ".cover-print" : ".back");
       focus.focus({ preventScroll: true });
     }
-    invalidate();
+    frame(sampleStart);
+    root.dataset.ready = "true";
   }
 
   function selectTheme(next) {

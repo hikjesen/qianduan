@@ -34,10 +34,10 @@
     ctx.fillStyle = color;
     ctx.beginPath();
     ctx.moveTo(x, y - r);
-    ctx.quadraticCurveTo(x + r * .1, y - r * .09, x + r * .89, y);
-    ctx.quadraticCurveTo(x + r * .1, y + r * .09, x, y + r);
-    ctx.quadraticCurveTo(x - r * .1, y + r * .09, x - r * .89, y);
-    ctx.quadraticCurveTo(x - r * .1, y - r * .09, x, y - r);
+    ctx.bezierCurveTo(x + r * .035, y - r * .13, x + r * .10, y - r * .04, x + r * .89, y);
+    ctx.bezierCurveTo(x + r * .10, y + r * .04, x + r * .035, y + r * .13, x, y + r);
+    ctx.bezierCurveTo(x - r * .035, y + r * .13, x - r * .10, y + r * .04, x - r * .89, y);
+    ctx.bezierCurveTo(x - r * .10, y - r * .04, x - r * .035, y - r * .13, x, y - r);
     ctx.fill();
   }
 
@@ -124,17 +124,19 @@
       const dark = theme === "dark";
       ctx.save();
       ctx.translate(this.pan.x * 2 * u, this.pan.y * 2 * u);
-      const stars = data.scenes[scene].stars;
+      const stars = data.scenes[scene].stars[theme];
       for (let i = 0; i < stars.length; i++) {
-        const [x, y, power] = stars[i];
-        const alpha = Math.min(.88, (.10 + power / 110) * (.77 + .23 * Math.sin(t * 1.55 + x)));
-        const s = (.75 + Math.min(power, 52) / 30) * u;
-        ctx.fillStyle = !dark && i % 3 === 0 ? "rgb(40,38,50)" : "rgb(242,245,250)";
-        ctx.globalAlpha = dark ? alpha : alpha * .93;
-        ctx.fillRect(x * sx - s / 2, y * sy - s / 2, s, s * 1.12);
+        const [x, y, contrast, diameter] = stars[i];
+        const alpha = Math.abs(contrast) / 100 * (.90 + .10 * Math.sin(t * 1.55 + x));
+        const s = diameter * .1 * u;
+        ctx.fillStyle = contrast < 0 ? "#16151d" : "#fcfcf7";
+        ctx.globalAlpha = alpha * .32;
+        ctx.fillRect(x * sx - s * .76, y * sy - s * .76, s * 1.52, s * 1.52);
+        ctx.globalAlpha = alpha;
+        ctx.fillRect(x * sx - s * .43, y * sy - s * .43, s * .86, s * .9);
         if (i % 6 === 0) {
-          ctx.fillStyle = i % 12 ? "#83c6ec" : "#e1a583";
-          ctx.globalAlpha = alpha * .47;
+          ctx.fillStyle = i % 12 ? "#75bcea" : "#d79472";
+          ctx.globalAlpha = alpha * .4;
           ctx.fillRect(x * sx + s / 2, y * sy, s * .7, s);
         }
       }
@@ -154,9 +156,15 @@
       ctx.arc(x, y, 19.5 * u, 0, TAU);
       ctx.stroke();
       ctx.setLineDash([]);
-      glint(ctx, x, y, 12 * u, dark ? "rgba(200,201,187,.23)" : "rgba(40,40,47,.85)");
-      glint(ctx, sx * 213, sy * 502, 13.5 * u, dark && scene === "cover"
-        ? "rgba(240,236,213,.77)" : "rgba(48,48,57,.65)");
+      if (!dark) {
+        glint(ctx, x - 1.2 * u, y, 13.6 * u, "rgba(204,138,62,.46)");
+        glint(ctx, x + 1.1 * u, y, 13.6 * u, "rgba(75,134,200,.43)");
+      }
+      glint(ctx, x, y, 12.7 * u, dark ? "rgba(200,201,187,.21)" : "rgba(18,18,23,.94)");
+      const cross = scene === "cover"
+        ? (dark ? "rgba(240,236,213,.75)" : "rgba(37,33,44,.55)")
+        : (dark ? "rgba(28,22,36,.84)" : "rgba(57,52,43,.25)");
+      glint(ctx, sx * 213, sy * 502, 14.3 * u, cross);
       ctx.restore();
     }
 
@@ -175,7 +183,7 @@
       for (let i = 0; i < edge.length; i++) {
         const row = Math.min(aa.length - 1, i);
         const value = aa[row] + (bb[row] - aa[row]) * mix;
-        const lurch = sweep * w * (.53 + .055 * Math.sin(Math.floor(i / 6) * 19.3));
+        const lurch = sweep * w * (1 + .025 * Math.sin(Math.floor(i / 6) * 19.3));
         edge[i] = w * .595 + (value - 342.72) * sx - lurch;
         path.lineTo(edge[i], 2 * i * sy);
         path.lineTo(edge[i], (2 * i + 2) * sy);
@@ -206,14 +214,19 @@
       const ink = bitmap("ink-" + theme + ".webp");
       if (ink) {
         const tileW = Math.min(w, Math.max(w * .46, 590 * sy));
-        const offset = sweep * w * .39;
         const topH = ink.height * sy;
-        for (let x = w - offset; x > -tileW; x -= tileW) {
+        for (let x = w - tileW; x > -tileW; x -= tileW) {
           ctx.drawImage(ink, x, 0, tileW + .4, topH);
           ctx.drawImage(ink, 0, ink.height - 2, ink.width, 2, x, topH - .4, tileW + .4, end - topH + 1);
         }
       }
       ctx.restore();
+      if (sweep > .76 && theme === "light") {
+        ctx.fillStyle = "rgba(232,229,238,.29)";
+        ctx.beginPath();
+        ctx.arc(46 * u, 25 * sy, 14 * u, 0, TAU);
+        ctx.fill();
+      }
     }
 
     paper(scene, theme) {

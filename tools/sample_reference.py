@@ -110,28 +110,41 @@ def atlas(path, scene, theme, start, duration):
     return dict(file=filename, count=len(tiles), width=w, height=h)
 
 
-def stars(frames, scene):
+def stars(frames, scene, reference_edge):
     top = SCENES[scene]["top"]
     limit = 649 if scene == "cover" else 900
     residuals = []
     for frame in frames:
         plane = frame[top:top + limit].mean(axis=2)
-        residuals.append(plane - ndi.gaussian_filter(plane, 2.8))
-    peaks = np.median(residuals, axis=0)
-    local = peaks == ndi.maximum_filter(peaks, 11)
-    yy, xx = np.nonzero(local & (peaks > 4.9))
+        residuals.append(plane - ndi.median_filter(plane, 7))
+    signal = .75 * residuals[0] + .25 * np.median(residuals, axis=0)
+    plane = frames[0][top:top + limit].mean(axis=2)
+    peaks = np.abs(signal)
+    local = peaks == ndi.maximum_filter(peaks, 7)
+    yy, xx = np.nonzero(local & (peaks > 4.8))
     records = []
     for y, x in zip(yy, xx):
-        if scene == "cover" and (x > 290 or (y < 45 and x < 184)):
+        if scene == "cover" and (x > reference_edge[y] - 17 or (14 < y < 46 and 18 < x < 182)):
             continue
-        if scene == "ash" and ((y < 72 and (x < 320 or x > 470)) or (y < 110 and x > 423)):
+        if scene == "ash" and ((26 < y < 63 and (x < 315 or x > 476)) or (74 < y < 104 and x > 429)):
             continue
         if min(x, 575 - x, y, limit - y) < 6:
             continue
         if any(np.hypot(x - cx, y - cy) < r for cx, cy, r in [(116, 201, 27), (213, 502, 19)]):
             continue
-        records.append([int(x), int(y), int(min(100, peaks[y, x]))])
-    return sorted(records, key=lambda p: -p[2])[:190]
+        delta = signal[y, x]
+        sign = np.sign(delta)
+        horizontal = plane[y, x] - (plane[y, x - 4] + plane[y, x + 4]) / 2
+        vertical = plane[y, x] - (plane[y - 4, x] + plane[y + 4, x]) / 2
+        if min(sign * horizontal, sign * vertical) < 2.5:
+            continue
+        background = plane[y, x] - delta
+        scale = 255 - background if sign > 0 else background
+        opacity = round(np.clip(delta / max(12, scale), -.94, .94) * 100)
+        patch = sign * signal[y - 3:y + 4, x - 3:x + 4]
+        diameter = round(np.clip(np.sqrt(np.sum(patch > abs(delta) * .42)), 1, 4.2) * 10)
+        records.append((abs(delta), [int(x), int(y), opacity, diameter]))
+    return [point for _, point in sorted(records, reverse=True)[:330]]
 
 
 def small_marks(light, dark):
@@ -198,13 +211,23 @@ def print_layers(cover_path, ash_path):
             if scene != "cover":
                 continue
             # Uncover the printed right panel under the DOM log readout.
-            panel = frame[:715].copy()
-            panel[65:204, 419:573] = frame[212:351, 419:573]
-            edges = edge_profile(frames[0][:715])
-            yy, xx = np.indices(edges.shape + (WIDTH,))
-            inner = np.minimum(edges + 12, 535)[:, None]
-            sample_x = np.where(xx >= inner, xx, inner + (inner - xx) % (WIDTH - inner))
-            panel = panel[yy, sample_x]
+            if theme == "light":
+                panel = frame_at(path, 4.366)[top:top + 715].copy()
+                # The capture's tap indicator briefly covers this patch.
+                panel[3:41, 27:67] = panel[3:41, 69:109]
+            else:
+                edges = edge_profile(frames[0][:715])
+                yy, xx = np.indices(edges.shape + (WIDTH,))
+                inner = np.minimum(edges + 12, 535)[:, None]
+                sample_x = np.where(xx >= inner, xx, inner + (inner - xx) % (WIDTH - inner))
+                panel = frame[:715][yy, sample_x]
+            # Only erase letter strokes, retaining the grid behind the label.
+            for x1, y1, x2, y2 in [(424, 73, 542, 92), (423, 103, 561, 125),
+                                    (423, 133, 501, 154), (425, 168, 535, 198)]:
+                patch = panel[y1:y2, x1:x2]
+                marked = ndi.binary_dilation(patch.mean(axis=2) > 66, iterations=2)
+                nearest = ndi.distance_transform_edt(marked, return_distances=False, return_indices=True)
+                patch[:] = patch[tuple(nearest)]
             Image.fromarray(panel).save(ASSETS / f"ink-{theme}.webp", quality=92, method=5)
 
 
@@ -221,11 +244,13 @@ def main():
             "ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries",
             "stream=duration", "-of", "csv=p=0", str(path),
         ]))
+        ref_edge = edge_profile(frame_at(path, 3)[cfg["top"]:cfg["top"] + 715])
         meta[name] = {
             "depth": cfg["depth"], "switchAt": cfg["dark"], "end": end,
             "light": atlas(path, name, "light", 0, cfg["light_end"]),
             "dark": atlas(path, name, "dark", cfg["dark"], end - cfg["dark"]),
-            "stars": stars([frame_at(path, t) for t in [5.1, 6.35, 7.1, 7.8, 8.3]], name),
+            "stars": {theme: stars([frame_at(path, t) for t in times], name, ref_edge)
+                      for theme, times in [("light", [3, 1.2, 2.25]), ("dark", [7.1, 6.15, 7.8])]},
         }
         print(name, meta[name]["light"], meta[name]["dark"], flush=True)
     profiles = []
