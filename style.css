@@ -46,6 +46,13 @@ a { text-decoration: none; }
   width: min(100vw, 45dvh);
   height: min(196vw, 88.2dvh);
 }
+:root[data-frame="video"][data-scene="ash"] .stage {
+  --capture-pixel: min(.173611vw, .078125dvh);
+  --rim: #cbccd0;
+  transform: translateY(calc(2 * var(--capture-pixel)));
+  box-shadow: 0 calc(-7 * var(--capture-pixel)) 0 var(--rim), 0 calc(5 * var(--capture-pixel)) 0 var(--rim);
+}
+:root[data-frame="video"][data-scene="ash"][data-theme="dark"] .stage { --rim: #111213; }
 #field, .interface, .cover, .ash { position: absolute; inset: 0; width: 100%; height: 100%; }
 #field { display: block; }
 .interface {

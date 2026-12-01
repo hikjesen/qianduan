@@ -42,6 +42,7 @@ async function main() {
     };
     const theme = value => page.waitForFunction(v => document.documentElement.dataset.theme === v, value);
     const go = async (scene, query = "", origin = base) => {
+      await page.goto("about:blank");
       await page.goto(origin + query + "#" + scene, { waitUntil: "networkidle" });
       await ready(scene);
     };
@@ -108,6 +109,7 @@ async function main() {
       await page.setViewportSize({ width, height });
       for (const scene of ["cover", "ash"]) {
         await go(scene, "?t=7.1");
+        assert.equal(await html.getAttribute("data-theme"), "dark");
         const geometry = await page.evaluate(() => {
           const list = [...document.querySelectorAll(".interface button,.interface a,.interface input,.vow,.model")];
           return list.map(n => n.getBoundingClientRect()).filter(b => b.width && b.height)
@@ -130,6 +132,19 @@ async function main() {
     for (const scene of ["cover", "ash"]) await go(scene, "?t=3", offline);
     assert.deepEqual(errors, []);
     console.log("PASS reduced motion, file opening and console/resource checks");
+    const touch = await browser.newPage({
+      viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, isMobile: true,
+      hasTouch: true, reducedMotion: "reduce",
+    });
+    await touch.goto(base, { waitUntil: "networkidle" });
+    await touch.getByRole("link", { name: "Enter ASH" }).tap();
+    await touch.waitForFunction(() => document.documentElement.dataset.scene === "ash" && document.documentElement.dataset.ready === "true");
+    await touch.getByRole("button", { name: "Dark", exact: true }).tap();
+    assert.equal(await touch.locator("html").getAttribute("data-theme"), "dark");
+    await touch.getByRole("button", { name: "Playback controls" }).tap();
+    assert.equal(await touch.getByRole("button", { name: "Resume motion" }).isVisible(), true);
+    await touch.close();
+    console.log("PASS high-density touch emulation in Chromium " + browser.version());
   } finally {
     if (browser) await browser.close();
     await new Promise(resolve => server.close(resolve));

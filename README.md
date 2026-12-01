@@ -2,6 +2,10 @@
 
 两段竖屏录制的交互式前端复刻。封面保留扫描线撕裂、条码、下沉的代码印纹和蓝色指纹。进入 ASH 后，同一套光学渲染器展开第二段录制中的虹彩波面。
 
+![同一次浏览器渲染中的两个场景，左侧为封面，右侧为 ASH](docs/preview.webp)
+
+左侧封面和右侧 ASH 同时从第 0 秒播放。可另行查看 [原片与浏览器的逐帧对照](docs/reference-comparison.webp)。
+
 ## 打开与操作
 
 直接用浏览器打开 `index.html`。也可以在仓库目录运行 `python -m http.server 8000`，访问 `http://localhost:8000/`。所有字体使用系统等宽字体，运行时的图像和脚本均随仓库提供。
@@ -24,4 +28,10 @@
 
 运行页面无需安装依赖。若要从原始 MP4 重新生成纹理，准备 FFmpeg、NumPy、Pillow、SciPy，然后运行 `python tools/sample_reference.py 封面.mp4 ASH.mp4`。脚本接收本地文件路径。仓库中保存的是处理后的美术素材。
 
-阶段进度与验收记录见 [交接文档](HANDOFF.md)。
+## 浏览器验收
+
+可用 Node.js、`playwright-core` 和 Chromium 重跑验收。在这些工具已就绪的环境运行 `node tools/check.cjs`。如使用自选的 Chromium，可用环境变量 `CHROMIUM_EXECUTABLE` 指定可执行文件。附加一个目录参数即可保存对照用截图，例如 `node tools/check.cjs ./screenshots`。
+
+同一环境可用 `node tools/record-preview.cjs` 重录页首的双场景动画，需 FFmpeg 支持 `libwebp_anim` 编码器。
+
+测量方式、各时间点的色差及接续状态见 [交接文档](HANDOFF.md)。

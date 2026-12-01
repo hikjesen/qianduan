@@ -16,7 +16,7 @@ from scipy import ndimage as ndi
 
 ASSETS = Path(__file__).resolve().parents[1] / "assets"
 WIDTH, HEIGHT = 576, 1280
-COLS, GUTTER, RATE = 8, 2, 8
+COLS, GUTTER, RATE = 8, 2, 10
 # Frame numbers refer to the first stable dark image in each 30 fps recording.
 SCENES = {
     "cover": {"top": 75, "depth": 715, "dark": 137 / 30, "light_end": 130 / 30},
@@ -35,7 +35,8 @@ def frame_at(path, time):
 def sampled_frames(path, start, duration):
     command = [
         "ffmpeg", "-v", "error", "-ss", str(start), "-i", str(path), "-an",
-        "-t", str(duration), "-vf", f"fps={RATE}:round=near", "-pix_fmt", "rgb24",
+        "-t", str(duration), "-vf", f"select=not(mod(n\\,{30 // RATE}))",
+        "-fps_mode", "vfr", "-pix_fmt", "rgb24",
         "-f", "rawvideo", "-",
     ]
     with subprocess.Popen(command, stdout=subprocess.PIPE) as decoder:
@@ -77,7 +78,7 @@ def light_field(frame, scene):
     # Downsample irradiance only. Masked glyphs, controls and the foreground
     # silhouette cannot enter the texture. The nearest valid colour extends
     # underneath the separately drawn foreground.
-    size = (180, round(depth * 180 / WIDTH))
+    size = (224, round(depth * 224 / WIDTH))
     weight = np.asarray(Image.fromarray(valid.astype("float32")).resize(size, Image.Resampling.BOX))
     planes = []
     for channel in range(3):
@@ -90,7 +91,7 @@ def light_field(frame, scene):
     mapped = mapped[tuple(nearest)]
     # Remove isolated sub-pixel sparks while preserving the optical ridges.
     median = ndi.median_filter(mapped, size=(3, 3, 1))
-    mapped = np.where(abs(mapped - median) > 7, median, mapped)
+    mapped = np.where(abs(mapped - median) > 12, .8 * median + .2 * mapped, mapped)
     smooth = ndi.gaussian_filter(mapped, (2.5, 2.5, 0))
     mapped = np.where(good[:, :, None], mapped, smooth)
     return np.uint8(np.clip(mapped, 0, 255))
@@ -175,6 +176,17 @@ def print_layers(cover_path, ash_path):
         top = SCENES[scene]["top"]
         frames = [frame_at(path, t)[top:top + 1128].copy() for t in (3, 7.1)]
         lum_light, lum_dark = [frame.mean(axis=2) for frame in frames]
+        if scene == "cover":
+            gray = lum_light[:715]
+            edge = edge_profile(frames[0][:715])[:, None]
+            x = np.arange(WIDTH)[None, :]
+            # The printed dots extend a little beyond the solid scan lines.
+            background = ndi.percentile_filter(gray, 78, size=(5, 15))
+            dots = np.clip((background - gray - 3) / np.maximum(background, 1), 0, .78)
+            dots *= (x >= edge - 98) & (x <= edge + 2)
+            fringe = Image.new("RGBA", (WIDTH, len(gray)), (11, 12, 14))
+            fringe.putalpha(Image.fromarray(np.uint8(dots * 255)))
+            fringe.save(ASSETS / "ink-fringe.png", optimize=True)
         start, finish = (592, 782) if scene == "cover" else (825, 1026)
         y = np.arange(1128)[:, None]
         left = np.clip((lum_light - 150) / 87, 0, 1)
@@ -253,10 +265,18 @@ def main():
                       for theme, times in [("light", [3, 1.2, 2.25]), ("dark", [7.1, 6.15, 7.8])]},
         }
         print(name, meta[name]["light"], meta[name]["dark"], flush=True)
-    profiles = []
-    for time in [.3, 1.2, 2.5, 3.7]:
-        rgb = frame_at(args.cover, time)[75:75 + 714]
-        profiles.append(edge_profile(rgb)[::2].tolist())
+    profiles = {}
+    edge_times = {
+        "light": [0, .5, 1, 1.5, 2, 2.5, 3, 3.5, 4, 4.3],
+        "dark": [0, 1, 1.5, 2, 7.1 - SCENES["cover"]["dark"], 3, 3.5, 4, 4.5, 4.9],
+    }
+    for theme, times in edge_times.items():
+        rows = []
+        for moment in times:
+            time = moment if theme == "light" else SCENES["cover"]["dark"] + max(1, moment)
+            rgb = frame_at(args.cover, time)[75:75 + 714]
+            rows.append(edge_profile(rgb)[::2].tolist())
+        profiles[theme] = {"times": times, "rows": rows}
     small_marks(frame_at(args.cover, 3), frame_at(args.cover, 7.1))
     print_layers(args.cover, args.ash)
     data = dict(rate=RATE, columns=COLS, gutter=GUTTER, scenes=meta, edges=profiles)

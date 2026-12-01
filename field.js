@@ -30,6 +30,12 @@
     return a - Math.floor(a);
   }
 
+  function samplePosition(seconds, count) {
+    const last = count - 1;
+    const travel = Math.max(0, seconds) * data.rate % (2 * last);
+    return travel <= last ? travel : 2 * last - travel;
+  }
+
   function glint(ctx, x, y, r, color) {
     ctx.fillStyle = color;
     ctx.beginPath();
@@ -63,7 +69,7 @@
       const info = data.scenes[scene];
       const names = [info.light.file, info.dark.file, scene + "-paper-light.webp",
         scene + "-paper-dark.webp", "fingerprint-light.png", "fingerprint-dark.png", "infinity.png"];
-      if (scene === "cover") names.push("ink-light.webp", "ink-dark.webp");
+      if (scene === "cover") names.push("ink-light.webp", "ink-dark.webp", "ink-fringe.png");
       return Promise.all(names.map(name => loadImage(name).ready));
     }
 
@@ -97,8 +103,7 @@
         return;
       }
       const last = tile.count - 1;
-      const travel = Math.max(0, phase) * data.rate % (2 * last);
-      const position = travel <= last ? travel : 2 * last - travel;
+      const position = samplePosition(phase, tile.count);
       const i = Math.floor(position);
       const destH = h * info.depth / designHeight;
       const bleed = 3 * this.unit;
@@ -168,16 +173,18 @@
       ctx.restore();
     }
 
-    strips(scene, theme, t, sweep) {
+    strips(theme, phase, sweep) {
       const { ctx, width: w, height: h, unit: u, edge } = this;
       const sy = h / designHeight;
       const sx = Math.min(w / 576, sy * 1.36);
-      const profiles = data.edges;
-      const tick = Math.floor(t * 14) / 14;
-      const phase = tick * .86 % profiles.length;
-      const index = Math.floor(phase);
-      const mix = phase - index;
-      const aa = profiles[index], bb = profiles[(index + 1) % profiles.length];
+      const profile = data.edges[theme];
+      const time = samplePosition(phase, data.scenes.cover[theme].count) / data.rate;
+      const next = profile.times.findIndex(moment => moment >= time);
+      const hi = next < 0 ? profile.times.length - 1 : next;
+      const lo = Math.max(0, hi - 1);
+      const interval = profile.times[hi] - profile.times[lo];
+      const mix = interval ? Math.min(1, (time - profile.times[lo]) / interval) : 0;
+      const aa = profile.rows[lo], bb = profile.rows[hi];
       const path = new Path2D();
       path.moveTo(w + 1, 0);
       for (let i = 0; i < edge.length; i++) {
@@ -192,16 +199,20 @@
       path.lineTo(w + 1, end);
       path.closePath();
       ctx.fillStyle = theme === "light" ? "#242426" : "#040607";
-      ctx.globalAlpha = theme === "light" ? .40 : .8;
+      ctx.globalAlpha = theme === "light" ? .26 : .65;
       for (const p of this.fragments) {
         ctx.fillRect(edge[p.row] - (p.left + p.width) * u, p.row * 2 * sy, p.width * u, p.height * u);
       }
       ctx.globalAlpha = 1;
+      const fringe = bitmap("ink-fringe.png");
+      if (fringe) {
+        ctx.drawImage(fringe, w * .595 - 342.72 * sx - sweep * w, 0, 576 * sx, 715 * sy);
+      }
       if (sweep > .035) {
         for (const [offset, color] of [[-10, "#1889df"], [-5, "#d25732"]]) {
           ctx.save();
           ctx.translate(offset * u * sweep, 1.2 * u * sweep);
-          ctx.globalAlpha = .78 * sweep;
+          ctx.globalAlpha = Math.min(.92, 2 * sweep);
           ctx.fillStyle = color;
           ctx.fill(path);
           ctx.restore();
@@ -266,7 +277,7 @@
       this.pan.y += (this.target.y - this.pan.y) * .1;
       this.optics(scene, theme, phase);
       this.stars(scene, theme, time);
-      if (scene === "cover") this.strips(scene, theme, time, sweep);
+      if (scene === "cover") this.strips(theme, phase, sweep);
       this.paper(scene, theme);
     }
   }
