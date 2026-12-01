@@ -71,9 +71,10 @@ a { text-decoration: none; }
 .theme-switch span { padding: 0 .51em; opacity: .8; }
 .cover-theme {
   left: max(env(safe-area-inset-left), calc(29 * var(--u)));
-  top: max(env(safe-area-inset-top), 2.63%);
+  top: max(calc(env(safe-area-inset-top) + 18px), 2.63%);
   transform: translateY(-50%);
   font-size: calc(16 * var(--u));
+  letter-spacing: calc(3.1 * var(--u));
 }
 .log {
   position: absolute;
@@ -129,9 +130,10 @@ a { text-decoration: none; }
 .since {
   top: 83.0%;
   color: var(--muted);
-  font-size: calc(16 * var(--u));
+  font-size: calc(16.8 * var(--u));
+  font-weight: 600;
   line-height: 1;
-  letter-spacing: calc(2.6 * var(--u));
+  letter-spacing: calc(3.1 * var(--u));
 }
 .cover-print { top: 91.12%; }
 .print-button {
@@ -191,8 +193,9 @@ a { text-decoration: none; }
 }
 .model {
   margin-left: calc(8 * var(--u));
-  font-size: calc(14.5 * var(--u));
-  letter-spacing: calc(2.3 * var(--u));
+  font-size: calc(15 * var(--u));
+  letter-spacing: calc(2.8 * var(--u));
+  font-weight: 600;
   color: var(--muted);
 }
 .menu-trigger {
@@ -213,8 +216,8 @@ a { text-decoration: none; }
   right: max(env(safe-area-inset-right), calc(17 * var(--u)));
   top: max(calc(48px + env(safe-area-inset-top)), 8.02%);
   transform: translateY(-50%);
-  font-size: calc(14 * var(--u));
-  letter-spacing: calc(2 * var(--u));
+  font-size: calc(14.8 * var(--u));
+  letter-spacing: calc(2.7 * var(--u));
 }
 .ash-theme span { padding: 0 .32em; }
 .toolbar {

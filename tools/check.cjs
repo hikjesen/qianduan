@@ -1,0 +1,139 @@
+/* Optional browser verification. The site has no Node runtime dependency. */
+const assert = require("node:assert/strict");
+const fs = require("node:fs/promises");
+const http = require("node:http");
+const path = require("node:path");
+const { pathToFileURL } = require("node:url");
+const { chromium } = require("playwright-core");
+
+const root = path.resolve(__dirname, "..");
+const capture = process.argv[2] && path.resolve(process.argv[2]);
+const types = { ".html": "text/html", ".css": "text/css", ".js": "text/javascript", ".png": "image/png", ".webp": "image/webp" };
+
+async function main() {
+  const server = http.createServer(async (request, response) => {
+    const url = new URL(request.url, "http://localhost");
+    const file = url.pathname === "/" ? "/index.html" : url.pathname;
+    if (!/^\/(index\.html|style\.css|field\.js|app\.js|assets\/[\w-]+\.(js|webp|png))$/.test(file)) {
+      response.writeHead(404).end();
+      return;
+    }
+    try {
+      const bytes = await fs.readFile(path.join(root, file));
+      response.writeHead(200, { "Content-Type": types[path.extname(file)] }).end(bytes);
+    } catch { response.writeHead(404).end(); }
+  });
+  await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
+  const base = "http://127.0.0.1:" + server.address().port + "/";
+  let browser;
+  try {
+    browser = await chromium.launch({ headless: true, executablePath: process.env.CHROMIUM_EXECUTABLE || undefined });
+    const page = await browser.newPage({ viewport: { width: 576, height: 1280 }, deviceScaleFactor: 1 });
+    const errors = [];
+    page.on("pageerror", error => errors.push(error.message));
+    page.on("console", entry => { if (entry.type() === "error") errors.push(entry.text()); });
+    page.on("requestfailed", request => errors.push(request.url() + " " + request.failure().errorText));
+    const html = page.locator("html");
+    const ready = async (scene) => {
+      await page.waitForFunction(s => {
+        const d = document.documentElement.dataset;
+        return d.ready === "true" && d.scene === s && d.assets === "ready";
+      }, scene);
+    };
+    const theme = value => page.waitForFunction(v => document.documentElement.dataset.theme === v, value);
+    const go = async (scene, query = "", origin = base) => {
+      await page.goto(origin + query + "#" + scene, { waitUntil: "networkidle" });
+      await ready(scene);
+    };
+    if (capture) await fs.mkdir(capture, { recursive: true });
+    const shot = async name => {
+      if (capture) await page.screenshot({ path: path.join(capture, name + ".png") });
+    };
+    for (const scene of ["cover", "ash"]) {
+      for (const t of scene === "cover" ? [0, 3, 4.4, 4.5, 4.58, 7.1] : [0, 3, 4.34, 7.1]) {
+        await go(scene, "?frame=video&t=" + t);
+        assert.equal(await html.getAttribute("data-playing"), "false");
+        assert.equal(await html.getAttribute("data-theme"), t < (scene === "cover" ? 137 / 30 : 130 / 30) ? "light" : "dark");
+        await shot(scene + "-" + t);
+      }
+    }
+    console.log("PASS recording frame and ten timeline checkpoints");
+
+    await go("cover");
+    assert.equal(await html.getAttribute("data-theme"), "light");
+    await theme("dark");
+    await page.getByRole("button", { name: "Light", exact: true }).click();
+    await theme("light");
+    await page.waitForTimeout(500);
+    assert.equal(await html.getAttribute("data-theme"), "light");
+    await page.getByRole("link", { name: "Enter ASH" }).click();
+    await ready("ash");
+    assert.equal(await html.getAttribute("data-theme"), "light");
+    await theme("dark");
+    await page.getByRole("button", { name: "Menu", exact: true }).click();
+    assert.equal(await page.locator("#scene-menu").isVisible(), true);
+    await page.keyboard.press("Escape");
+    assert.equal(await page.locator("#menu-trigger").evaluate(el => document.activeElement === el), true);
+    await page.getByRole("button", { name: "Playback controls" }).click();
+    await page.getByRole("button", { name: "Pause motion" }).click();
+    assert.equal(await html.getAttribute("data-playing"), "false");
+    const pixels = () => page.locator("canvas").evaluate(c => c.toDataURL());
+    await page.waitForTimeout(80);
+    const frozen = await pixels();
+    await page.waitForTimeout(120);
+    assert.equal(await pixels(), frozen);
+    await page.locator("#seek").focus();
+    await page.keyboard.press("Home");
+    await page.keyboard.press("ArrowRight");
+    assert.equal(Number(await page.locator("#seek").inputValue()), .01);
+    await theme("light");
+    await page.getByRole("button", { name: "Replay ASH" }).click();
+    assert.equal(await html.getAttribute("data-playing"), "true");
+    await page.keyboard.press("d");
+    await theme("dark");
+    await page.keyboard.press("r");
+    await theme("light");
+    await page.locator(":focus").evaluate(el => el.blur());
+    await page.keyboard.press("Space");
+    assert.equal(await html.getAttribute("data-playing"), "false");
+    await page.keyboard.press("Space");
+    assert.equal(await html.getAttribute("data-playing"), "true");
+    await page.getByRole("link", { name: "Return to the infinity cover" }).click();
+    await ready("cover");
+    await page.goBack();
+    await ready("ash");
+    console.log("PASS automatic and manual themes, navigation, replay, pause, seek and keyboard");
+
+    for (const [width, height] of [[320, 568], [390, 844], [844, 390], [1440, 900]]) {
+      await page.setViewportSize({ width, height });
+      for (const scene of ["cover", "ash"]) {
+        await go(scene, "?t=7.1");
+        const geometry = await page.evaluate(() => {
+          const list = [...document.querySelectorAll(".interface button,.interface a,.interface input,.vow,.model")];
+          return list.map(n => n.getBoundingClientRect()).filter(b => b.width && b.height)
+            .every(b => b.left >= -.5 && b.right <= innerWidth + .5 && b.top >= -.5 && b.bottom <= innerHeight + .5);
+        });
+        assert.ok(geometry, scene + " control outside " + width + " × " + height);
+        if (width === 390 || width === 1440) await shot(scene + "-" + width);
+      }
+    }
+    console.log("PASS both layouts at 320 x 568, 390 x 844, 844 x 390 and 1440 x 900");
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await go("cover");
+    assert.equal(await html.getAttribute("data-playing"), "false");
+    await page.getByRole("button", { name: "Dark", exact: true }).click();
+    await theme("dark");
+    await page.getByRole("link", { name: "Enter ASH" }).click();
+    await ready("ash");
+    assert.equal(await html.getAttribute("data-playing"), "false");
+    const offline = pathToFileURL(path.join(root, "index.html")).href;
+    for (const scene of ["cover", "ash"]) await go(scene, "?t=3", offline);
+    assert.deepEqual(errors, []);
+    console.log("PASS reduced motion, file opening and console/resource checks");
+  } finally {
+    if (browser) await browser.close();
+    await new Promise(resolve => server.close(resolve));
+  }
+}
+
+main().catch(error => { console.error(error); process.exitCode = 1; });
