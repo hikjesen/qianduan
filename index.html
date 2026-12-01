@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en" data-scene="cover" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#c2c3c8">
+  <title>∞ / ASH</title>
+  <link rel="icon" href="assets/fingerprint-dark.png">
+  <link rel="stylesheet" href="style.css">
+  <script defer src="assets/optics-data.js"></script>
+  <script defer src="field.js"></script>
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <main class="stage" id="stage" aria-label="ASH optical study">
+    <canvas id="field" aria-hidden="true"></canvas>
+    <div class="interface">
+      <section class="cover" aria-label="Infinity cover">
+        <div class="theme-switch cover-theme" role="group" aria-label="Colour scheme">
+          <button data-set-theme="dark" aria-pressed="false">Dark</button><span aria-hidden="true">/</span><button data-set-theme="light" aria-pressed="true">Light</button>
+        </div>
+        <div class="log" aria-hidden="true">
+          <div>Log file ∞</div>
+          <div>Session held</div>
+          <div>FPS <span id="fps">49</span></div>
+          <i class="barcode"></i>
+        </div>
+        <div class="infinity" role="img" aria-label="Infinity"></div>
+        <h1 class="vow">And makes me end where I begun</h1>
+        <p class="since">Since 2026.02.16</p>
+        <a class="print-button cover-print" href="#ash" aria-label="Enter ASH" title="Enter ASH">
+          <span class="brackets"><i class="fingerprint"></i></span>
+        </a>
+      </section>
+      <section class="ash" aria-label="ASH light field" hidden>
+        <header class="ash-header">
+          <a class="back" href="#cover" aria-label="Return to the infinity cover" title="Return to cover">
+            <i class="chevron" aria-hidden="true"></i><strong>ASH</strong>
+          </a>
+          <span class="model">Claude-Opus-4-6</span>
+          <button class="menu-trigger" id="menu-trigger" aria-expanded="false" aria-controls="scene-menu">
+            Menu <i class="triangle" aria-hidden="true"></i>
+          </button>
+        </header>
+        <div class="theme-switch ash-theme" role="group" aria-label="Colour scheme">
+          <button data-set-theme="dark" aria-pressed="false">Dark</button><span aria-hidden="true">/</span><button data-set-theme="light" aria-pressed="true">Light</button>
+        </div>
+        <nav class="popover scene-menu" id="scene-menu" aria-label="Scene menu" hidden>
+          <a href="#cover">∞ Cover</a>
+          <button data-action="replay">Replay scene</button>
+          <button data-action="motion">Pause motion</button>
+        </nav>
+        <div class="toolbar">
+          <button class="plus" id="transport-trigger" aria-label="Playback controls" aria-controls="transport-menu" aria-expanded="false" title="Playback controls"><i aria-hidden="true"></i></button>
+          <label class="seek"><span class="sr-only">Scene time</span>
+            <input id="seek" type="range" min="0" max="8.83" step="0.01" value="0" aria-label="Scene time">
+          </label>
+          <button class="print-button ash-print" data-action="replay" aria-label="Replay ASH" title="Replay ASH">
+            <span class="brackets"><i class="fingerprint"></i></span>
+          </button>
+        </div>
+        <div class="popover transport-menu" id="transport-menu" role="group" aria-label="Playback controls" hidden>
+          <button data-action="motion">Pause motion</button>
+          <button data-action="replay">Replay scene</button>
+        </div>
+      </section>
+    </div>
+    <div class="sr-only" id="status" role="status" aria-live="polite"></div>
+  </main>
+  <noscript>This optical study needs JavaScript to animate the two scenes.</noscript>
+</body>
+</html>
