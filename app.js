@@ -140,8 +140,8 @@
     document.title = scene === "cover" ? "∞ / ASH" : "ASH / Light field";
     slider.max = info.end.toFixed(2);
     closePanels();
-    const value = initial && settings.has("t") ? Number(settings.get("t")) : NaN;
-    const forced = initial && ["light", "dark"].includes(settings.get("theme")) ? settings.get("theme") : null;
+    const value = settings.has("t") ? Number(settings.get("t")) : NaN;
+    const forced = ["light", "dark"].includes(settings.get("theme")) ? settings.get("theme") : null;
     resetTimeline(Number.isFinite(value) ? value : 0, forced, !reduced.matches && !Number.isFinite(value));
     field.resize();
     field.draw(scene, themeAtTime(), elapsed, phaseOf(themeAtTime()));
