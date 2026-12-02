@@ -12,7 +12,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 from scipy import ndimage as ndi
-from daylight import develop_daylight
+from daylight import LUMA, develop_daylight, resolve_dark_ridges
 from marks import save_fingerprint, save_infinity
 
 
@@ -88,9 +88,8 @@ def light_field(frame, scene, *, daylight=False):
     for x, y, radius in [(116, 201, 24), (213, 502, 17)]:
         valid &= (xx - x) ** 2 + (yy - y) ** 2 > radius ** 2
 
-    # Downsample irradiance only. Masked glyphs, controls and the foreground
-    # silhouette cannot enter the texture. The nearest valid colour extends
-    # underneath the separately drawn foreground.
+    # Estimate the colour under removed controls at low resolution. Visible
+    # optical detail is taken from the native frame below.
     size = (224, round(depth * 224 / WIDTH))
     weight = np.asarray(Image.fromarray(valid.astype("float32")).resize(size, Image.Resampling.BOX))
     planes = []
@@ -119,7 +118,38 @@ def light_field(frame, scene, *, daylight=False):
         extension = ndi.gaussian_filter1d(rows[nearest_row], 3.5, axis=0)
         fade = np.clip((ndi.distance_transform_edt(~good) - 3) / 18, 0, 1)[:, :, None]
         mapped += fade * (extension[:, None, :] - mapped)
-    return np.uint8(np.clip(mapped, 0, 255))
+    fill = Image.fromarray(np.uint8(np.clip(mapped, 0, 255))).resize((WIDTH, depth), Image.Resampling.BICUBIC)
+    source = rgb.astype(np.float32)
+    light = source @ LUMA
+    median = ndi.median_filter(light, 5)
+    difference = light - median
+    sign = np.sign(difference)
+    horiz = light - (np.roll(light, 3, axis=1) + np.roll(light, -3, axis=1)) * .5
+    vert = light - (np.roll(light, 3, axis=0) + np.roll(light, -3, axis=0)) * .5
+    sparks = (abs(difference) > 9) & (sign * horiz > 6) & (sign * vert > 6)
+    # Point lights have their own display-resolution layer. Protect continuous
+    # ridges from the median filter and apply bounded luminance detail there.
+    light = np.where(sparks, median, light)
+    source -= (sparks * difference)[:, :, None]
+    fine = ndi.gaussian_filter(light, .75) - ndi.gaussian_filter(light, 2.3)
+    middle = ndi.gaussian_filter(light, 2.3) - ndi.gaussian_filter(light, 7)
+    relief = np.clip(1.15 * fine + .55 * middle, -13, 13)
+    relief *= np.clip((abs(fine) + .45 * abs(middle) - .7) / 3.3, 0, 1)
+    source += relief[:, :, None]
+    blend = np.clip(ndi.distance_transform_edt(valid) / 6, 0, 1)[:, :, None]
+    fill = np.asarray(fill, dtype=np.float32)
+    return np.uint8(np.clip(fill + blend * (source - fill), 0, 255))
+
+
+def save_sheet(tiles, columns, path, quality):
+    h, w = tiles[0].shape[:2]
+    tw, th = w + 2 * GUTTER, h + 2 * GUTTER
+    rows = (len(tiles) + columns - 1) // columns
+    sheet = Image.new("RGB", (min(len(tiles), columns) * tw, rows * th))
+    for index, tile in enumerate(tiles):
+        padded = np.pad(tile, ((GUTTER, GUTTER), (GUTTER, GUTTER), (0, 0)), mode="edge")
+        sheet.paste(Image.fromarray(padded), (index % columns * tw, index // columns * th))
+    sheet.save(path, quality=quality, method=4)
 
 
 def atlas(path, scene, theme, start, duration):
@@ -127,16 +157,22 @@ def atlas(path, scene, theme, start, duration):
     metadata = {}
     if theme == "light":
         tiles, metadata["focus"] = develop_daylight(tiles, scene, RATE)
+    else:
+        tiles = resolve_dark_ridges(tiles, scene)
     h, w = tiles[0].shape[:2]
-    tw, th = w + 2 * GUTTER, h + 2 * GUTTER
-    rows = (len(tiles) + COLS - 1) // COLS
-    sheet = Image.new("RGB", (COLS * tw, rows * th))
-    for index, tile in enumerate(tiles):
-        padded = np.pad(tile, ((GUTTER, GUTTER), (GUTTER, GUTTER), (0, 0)), mode="edge")
-        sheet.paste(Image.fromarray(padded), ((index % COLS) * tw, (index // COLS) * th))
+    columns, per_page = 3, 6
+    (ASSETS / "fields").mkdir(exist_ok=True)
+    pages = []
+    for start_index in range(0, len(tiles), per_page):
+        name = f"fields/{scene}-{theme}-{len(pages):02}.webp"
+        save_sheet(tiles[start_index:start_index + per_page], columns, ASSETS / name, 94)
+        pages.append(name)
+    metadata["native"] = dict(width=w, height=h, columns=columns, perPage=per_page, pages=pages)
+    size = (224, round(h * 224 / w))
+    previews = [np.asarray(Image.fromarray(tile).resize(size, Image.Resampling.LANCZOS)) for tile in tiles]
     filename = f"{scene}-{theme}.webp"
-    sheet.save(ASSETS / filename, quality=88, method=5)
-    return dict(file=filename, count=len(tiles), width=w, height=h, **metadata)
+    save_sheet(previews, COLS, ASSETS / filename, 88)
+    return dict(file=filename, count=len(tiles), width=size[0], height=size[1], **metadata)
 
 
 def stars(frames, scene, reference_edge):
@@ -193,6 +229,13 @@ def small_marks(light, dark):
     save_infinity(ASSETS / "infinity.png")
 
 
+def resolve_print(rgb, gain):
+    light = rgb @ LUMA
+    edge = ndi.gaussian_filter(light, .5) - ndi.gaussian_filter(light, 1.7)
+    relief = np.clip(gain * edge, -11, 11) * np.clip((abs(edge) - .8) / 3, 0, 1)
+    return np.uint8(np.clip(rgb + relief[:, :, None], 0, 255))
+
+
 def print_layers(cover_path, ash_path):
     for scene, path in [("cover", cover_path), ("ash", ash_path)]:
         top = SCENES[scene]["top"]
@@ -244,8 +287,8 @@ def print_layers(cover_path, ash_path):
             raw = frame[start:stop].astype(float)
             detail = np.clip((a - .67) / .33, 0, 1)[:, :, None]
             rgb = paper + detail * (raw - paper)
-            rgba = np.dstack([rgb, a * 255]).astype("uint8")
-            Image.fromarray(rgba).save(ASSETS / f"{scene}-paper-{theme}.webp", quality=91, method=5)
+            rgba = np.dstack([resolve_print(rgb, 1.25), a * 255]).astype("uint8")
+            Image.fromarray(rgba).save(ASSETS / f"{scene}-paper-{theme}.webp", quality=96, method=5)
             if scene != "cover":
                 continue
             # Uncover the printed right panel under the DOM log readout.
@@ -266,7 +309,7 @@ def print_layers(cover_path, ash_path):
                 marked = ndi.binary_dilation(patch.mean(axis=2) > 66, iterations=2)
                 nearest = ndi.distance_transform_edt(marked, return_distances=False, return_indices=True)
                 patch[:] = patch[tuple(nearest)]
-            Image.fromarray(panel).save(ASSETS / f"ink-{theme}.webp", quality=92, method=5)
+            Image.fromarray(resolve_print(panel, 1.35)).save(ASSETS / f"ink-{theme}.webp", quality=96, method=5)
 
 
 def main():

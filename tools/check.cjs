@@ -14,7 +14,7 @@ async function main() {
   const server = http.createServer(async (request, response) => {
     const url = new URL(request.url, "http://localhost");
     const file = url.pathname === "/" ? "/index.html" : url.pathname;
-    if (!/^\/(index\.html|style\.css|field\.js|app\.js|assets\/[\w-]+\.(js|webp|png))$/.test(file)) {
+    if (!/^\/(index\.html|style\.css|field\.js|app\.js|assets\/(?:fields\/)?[\w-]+\.(js|webp|png))$/.test(file)) {
       response.writeHead(404).end();
       return;
     }
@@ -44,8 +44,9 @@ async function main() {
     const theme = value => page.waitForFunction(v => document.documentElement.dataset.theme === v, value);
     const go = async (scene, query = "", origin = base) => {
       await page.goto("about:blank");
-      await page.goto(origin + query + "#" + scene, { waitUntil: "networkidle" });
+      await page.goto(origin + query + "#" + scene, { waitUntil: "load" });
       await ready(scene);
+      await page.waitForFunction(() => document.getElementById("field").dataset.quality === "native");
     };
     if (capture) await fs.mkdir(capture, { recursive: true });
     const shot = async name => {
@@ -161,6 +162,7 @@ async function main() {
       hasTouch: true, reducedMotion: "reduce",
     });
     await touch.goto(base, { waitUntil: "networkidle" });
+    assert.deepEqual(await touch.locator("#field").evaluate(c => [c.width, c.height]), [1170, 2532]);
     await touch.getByRole("link", { name: "Enter ASH" }).tap();
     await touch.waitForFunction(() => document.documentElement.dataset.scene === "ash" && document.documentElement.dataset.ready === "true");
     await touch.getByRole("button", { name: "Dark", exact: true }).tap();
@@ -169,6 +171,38 @@ async function main() {
     assert.equal(await touch.getByRole("button", { name: "Resume motion" }).isVisible(), true);
     await touch.close();
     console.log("PASS high-density touch emulation in Chromium " + browser.version());
+
+    const streaming = await browser.newPage({viewport: {width: 390, height: 844}});
+    const requested = new Set();
+    streaming.on("request", req => { if (req.url().includes("/assets/fields/")) requested.add(req.url()); });
+    const quality = value => streaming.waitForFunction(q => document.getElementById("field").dataset.quality === q, value);
+    const seek = value => streaming.locator("#seek").evaluate((el, t) => {
+      el.value = t;
+      el.dispatchEvent(new Event("input", {bubbles: true}));
+    }, String(value));
+    await streaming.goto(base + "?t=0#ash");
+    await quality("native");
+    assert.ok(requested.size > 0 && requested.size <= 3, "Initial load should request a small native page window");
+    let release;
+    const gate = new Promise(resolve => { release = resolve; });
+    await streaming.route("**/fields/ash-light-04.webp", async route => { await gate; await route.continue(); });
+    await seek(2.55);
+    await quality("preview");
+    const fallback = await streaming.locator("#field").evaluate(c => c.toDataURL());
+    release();
+    await quality("native");
+    assert.equal(await streaming.locator("html").getAttribute("data-playing"), "false");
+    assert.equal(Number(await streaming.locator("#seek").inputValue()), 2.55);
+    assert.ok(await streaming.locator("#field").evaluate((c, old) => c.toDataURL() !== old, fallback));
+    await streaming.route("**/fields/ash-light-06.webp", route => route.fulfill({status: 404, body: ""}));
+    const missing = streaming.waitForResponse(r => r.url().endsWith("ash-light-06.webp") && r.status() === 404);
+    await seek(3.75);
+    await missing;
+    await quality("preview");
+    await seek(0);
+    await quality("native");
+    await streaming.close();
+    console.log("PASS bounded initial native requests, paused refinement, missing page fallback and recovery");
   } finally {
     if (browser) await browser.close();
     await new Promise(resolve => server.close(resolve));
