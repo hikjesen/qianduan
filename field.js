@@ -3,6 +3,7 @@
   "use strict";
 
   const data = window.OPTICS;
+  const art = window.OpticalArt;
   const designHeight = 1128;
   const cache = new Map();
   const TAU = 2 * Math.PI;
@@ -31,7 +32,7 @@
           finish(false);
         }
       } });
-      image.src = "assets/" + name;
+      image.src = art.assetURL(name);
     }
     return store.get(name);
   }
@@ -50,6 +51,15 @@
     const last = count - 1;
     const travel = Math.max(0, seconds) * data.rate % (2 * last);
     return travel <= last ? travel : 2 * last - travel;
+  }
+
+  function lightFocus(scene, phase) {
+    const track = data.scenes[scene].light.focus;
+    if (!track?.length) return null;
+    const position = samplePosition(phase, track.length);
+    const index = Math.floor(position), mix = position - index;
+    const a = track[index], b = track[Math.min(index + 1, track.length - 1)];
+    return {x: a[0] + (b[0] - a[0]) * mix, y: a[1] + (b[1] - a[1]) * mix};
   }
 
   function glint(ctx, x, y, r, color) {
@@ -124,7 +134,7 @@
       if (!(this.width > 0 && this.height > 0)) return;
       for (const theme of ["light", "dark"]) {
         const surface = this.surfaces[theme];
-        if (surface.configure(scene, this.width, this.height, this.density)) this.stars(scene, theme, 0, 0, true);
+        if (surface.configure(scene, this.width, this.height, this.density)) this.stars(scene, theme, 0, null, true);
       }
     }
 
@@ -197,22 +207,12 @@
       surface.mix(position, this.pan, this.unit);
     }
 
-    stars(scene, theme, t, phase, fixed = false) {
+    stars(scene, theme, t, focus, fixed = false) {
       const { width: w, height: h, unit: u } = this;
       const surface = this.surfaces[theme];
       const ctx = fixed ? surface.starContext : scene === "cover" ? surface.inkContext : surface.ctx;
       const sx = w / 576, sy = h / designHeight;
       const dark = theme === "dark";
-      const focus = !fixed && !dark && data.scenes[scene].light.focus;
-      let focusX, focusY;
-      if (focus) {
-        const position = samplePosition(phase, focus.length);
-        const index = Math.floor(position);
-        const mix = position - index;
-        const a = focus[index], b = focus[Math.min(index + 1, focus.length - 1)];
-        focusX = a[0] + (b[0] - a[0]) * mix;
-        focusY = a[1] + (b[1] - a[1]) * mix;
-      }
       ctx.save();
       const px = this.density;
       const panX = fixed ? 0 : Math.round(this.pan.x * 2 * u * px) / px;
@@ -225,7 +225,7 @@
         if (fixed !== flickers) {
           const alpha = Math.abs(contrast) / 100 * (.90 + .10 * Math.sin(t * 1.55 + x));
           const s = diameter * .1 * u;
-          ctx.fillStyle = contrast < 0 ? (dark ? "#16151d" : "#353a4b") : "#fcfcf7";
+          ctx.fillStyle = contrast < 0 ? (dark ? "#16151d" : art.palette.star) : "#fcfcf7";
           ctx.globalAlpha = alpha * .32;
           ctx.fillRect(x * sx - s * .76, y * sy - s * .76, s * 1.52, s * 1.52);
           ctx.globalAlpha = alpha;
@@ -242,14 +242,14 @@
           }
         }
         if (focus && contrast > 40) {
-          const catchLight = 1 - ((x - focusX) / 76) ** 2 - ((y - focusY) / 57) ** 2;
+          const catchLight = 1 - ((x - focus.x) / 76) ** 2 - ((y - focus.y) / 57) ** 2;
           if (catchLight > .09) {
             const shine = catchLight ** 2;
             const radius = (3 + 7 * shine) * u;
             ctx.globalAlpha = .48 * shine;
-            glint(ctx, x * sx + .9 * u, y * sy + u, radius * 1.17, "#768bad");
+            glint(ctx, x * sx + .9 * u, y * sy + u, radius * 1.17, art.palette.halo);
             ctx.globalAlpha = .92 * shine;
-            glint(ctx, x * sx, y * sy, radius, "#fffdf2");
+            glint(ctx, x * sx, y * sy, radius, art.palette.glint);
             if (scene === "ash") {
               const r = radius * 1.3 + 3;
               surface.dirty.push([x * sx + panX - r, y * sy + panY - r, 2*r, 2*r]);
@@ -286,7 +286,7 @@
       ctx.restore();
     }
 
-    strips(theme, phase, sweep) {
+    strips(theme, phase, sweep, focus) {
       const { width: w, height: h, unit: u, edge } = this;
       const surface = this.surfaces[theme], ctx = surface.inkContext;
       const sy = h / designHeight;
@@ -343,7 +343,7 @@
         body.fill(reveal);
       }
       body.restore();
-      ctx.fillStyle = theme === "light" ? "#242426" : "#040607";
+      ctx.fillStyle = theme === "light" ? art.palette.fleck : "#040607";
       ctx.globalAlpha = theme === "light" ? .26 : .65;
       for (const p of this.fragments) {
         ctx.fillRect(edge[p.row] - (p.left + p.width) * u, p.row * 2 * sy, p.width * u, p.height * u);
@@ -353,10 +353,24 @@
       if (fringe) {
         ctx.drawImage(fringe, w * .595 - 342.72 * sx - sweep * w, 0, 576 * sx, 715 * sy);
       }
+      if (art.dusk && focus && sweep < .3) {
+        const fx = focus.x * w / 576, fy = focus.y;
+        const first = Math.max(0, Math.floor((fy - 32) / 2));
+        const last = Math.min(edge.length, Math.ceil((fy + 32) / 2));
+        for (let row = first; row < last; row += 2) {
+          const contact = 1 - ((2 * row - fy) / 32) ** 2 - ((edge[row] - fx) / (.19 * w)) ** 2;
+          if (contact <= 0) continue;
+          const lip = (1.1 + 2.0 * contact) * u;
+          ctx.fillStyle = row % 4 < 2 ? "#ebbacb" : "#c2adc9";
+          ctx.globalAlpha = .68 * contact * (1 - sweep / .3);
+          ctx.fillRect(edge[row] - lip, 2 * row * sy, lip + .3 * u, 1.35 * sy);
+        }
+        ctx.globalAlpha = 1;
+      }
       if (chromatic) {
         ctx.globalAlpha = Math.min(.92, 2 * sweep);
-        ctx.fillStyle = "#1889df"; ctx.fill(blue);
-        ctx.fillStyle = "#d25732"; ctx.fill(red);
+        ctx.fillStyle = art.dusk && theme === "light" ? "#aa91b4" : "#1889df"; ctx.fill(blue);
+        ctx.fillStyle = art.dusk && theme === "light" ? "#e7aabe" : "#d25732"; ctx.fill(red);
         ctx.globalAlpha = 1;
       }
       const tapHidden = !(sweep > .76 && theme === "light");
@@ -381,8 +395,9 @@
       this.pan.y += (this.target.y - this.pan.y) * .1;
       this.surfaces[theme].clearForeground();
       this.optics(scene, theme, phase);
-      this.stars(scene, theme, time, phase);
-      if (scene === "cover") this.strips(theme, phase, sweep);
+      const focus = theme === "light" ? lightFocus(scene, phase) : null;
+      this.stars(scene, theme, time, focus);
+      if (scene === "cover") this.strips(theme, phase, sweep, focus);
     }
   }
 

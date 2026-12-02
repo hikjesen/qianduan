@@ -10,17 +10,22 @@ const { chromium } = require("playwright-core");
 async function main() {
   const root = path.resolve(__dirname, "..");
   const { positionals, values } = parseArgs({ allowPositionals: true, options: {
-    "compare-light": { type: "string" }, fps:{type:"string"}, "switch-demo":{type:"boolean"},
+    "compare-light": { type: "string" }, fps: { type: "string" },
+    "switch-demo": { type: "boolean" }, dusk: { type: "boolean" },
   } });
   const baseline = values["compare-light"];
-  const filename = baseline ? "daylight-comparison.webp" : "preview.webp";
+  const dusk = values.dusk;
+  const filename = dusk ? "dusk-motion.mp4" : baseline ? "daylight-comparison.webp" : "preview.webp";
   const output = path.resolve(positionals[0] || path.join(root, "docs", filename));
   const mp4 = path.extname(output).toLowerCase() === ".mp4";
   const fps = Number(values.fps || (mp4 ? 60 : 15));
   if (![15, 30, 60].includes(fps)) throw Error("Use 15, 30 or 60 fps");
-  if (baseline && values["switch-demo"]) throw Error("Choose a baseline comparison or the switch demonstration");
+  if ([!!baseline, !!values["switch-demo"], !!dusk].filter(Boolean).length > 1) throw Error("Choose one demonstration mode");
   const entry = pathToFileURL(path.join(root, "index.html")).href;
   let passes = [{ left: entry + "#cover", right: entry + "#ash", frames: Math.round(9.6 * fps) }];
+  if (dusk) passes = [{
+    left: entry + "?study=dusk#cover", right: entry + "?study=dusk#ash", frames: Math.round(6.4 * fps),
+  }];
   if (baseline) {
     const before = path.resolve(baseline, "index.html");
     await fs.access(before);
@@ -62,11 +67,13 @@ async function main() {
       for (const frame of frames) {
         if (await frame.locator("html").getAttribute("data-assets") !== "ready") throw Error("Incomplete image assets");
       }
-      const clicks = new Map((values["switch-demo"] ? [[5.55,"light"], [6.90,"dark"], [7.12,"light"], [7.35,"dark"], [8.50,"light"]] : [])
-        .map(([second, theme]) => [Math.round(second * fps), theme]));
+      const actions = dusk ? [[3.65, "dark"], [4.55, "light"]] : values["switch-demo"]
+        ? [[5.55,"light"], [6.90,"dark"], [7.12,"light"], [7.35,"dark"], [8.50,"light"]] : [];
+      const clicks = new Map(actions.map(([second, theme]) => [Math.round(second * fps), theme]));
+      const targets = dusk ? frames.slice(0, 1) : frames;
       for (let i = 0; i < pass.frames; i++) {
         if (i) await page.clock.runFor(Math.round(i * 1000 / fps) - Math.round((i - 1) * 1000 / fps));
-        if (clicks.has(i)) await Promise.all(frames.map(frame => frame.evaluate(theme => {
+        if (clicks.has(i)) await Promise.all(targets.map(frame => frame.evaluate(theme => {
           const scene = document.documentElement.dataset.scene;
           document.querySelector("." + scene + " [data-set-theme=" + theme + "]").click();
         }, clicks.get(i))));
@@ -74,7 +81,8 @@ async function main() {
           const themes = await Promise.all(frames.map(frame => frame.locator("html").getAttribute("data-theme")));
           const bothLight = baseline || i === 0 || (values["switch-demo"] && i === pass.frames-1);
           const expected = bothLight ? "light/light" : i === Math.round(4.4 * fps) ? "light/dark" : "dark/dark";
-          if (themes.join("/") !== expected) throw Error("Theme timing changed at preview frame " + i);
+          const duskExpected = i === Math.round(4.4 * fps) ? "dark/light" : "light/light";
+          if (themes.join("/") !== (dusk ? duskExpected : expected)) throw Error("Theme timing changed at preview frame " + i);
         }
         if (!encoder.stdin.write(await page.screenshot())) await once(encoder.stdin, "drain");
       }

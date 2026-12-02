@@ -3,6 +3,16 @@
 (() => {
   "use strict";
   const W = 576, H = 1128;
+  const dusk = new URLSearchParams(location.search).get("study") === "dusk";
+  const palette = dusk
+    ? { sky:"#b9b0ce", paper:"#fff0f1", star:"#493546", fleck:"#18191b", halo:"#9c80ae", glint:"#fff2e9" }
+    : { sky:"#c3c4c9", paper:"#f2f4f4", star:"#353a4b", fleck:"#242426", halo:"#768bad", glint:"#fffdf2" };
+  function assetURL(name) {
+    const alternate = dusk && /-light(?:-\d+)?\.(?:webp|png)$/.test(name);
+    return (alternate ? "assets/dusk/" : "assets/") + name;
+  }
+  if (dusk) document.documentElement.dataset.study = "dusk";
+  window.OpticalArt = Object.freeze({dusk, palette, assetURL});
   function element(tag, className, parent) {
     const node = document.createElement(tag);
     node.className = className;
@@ -75,7 +85,7 @@
       for (const slot of this.slots) {
         slot.source = "";
         slot.cell = -1;
-        slot.ctx.fillStyle = this.theme === "light" ? "#c3c4c9" : "#252528";
+        slot.ctx.fillStyle = this.theme === "light" ? palette.sky : "#252528";
         slot.ctx.fillRect(0, 0, W, H);
       }
       this.layoutPaper();
@@ -98,7 +108,7 @@
         const layer = element("img", "paper-tile", nodes);
         layer.alt = "";
         layer.draggable = false;
-        layer.src = "assets/" + scene + "-paper-" + theme + ".webp";
+        layer.src = assetURL(scene + "-paper-" + theme + ".webp");
         Object.assign(layer.style, {left: x + "px", top: start * sy + "px", width: tile + .4 + "px",
           height: (end - start) * sy + .4 + "px", transform: i % 2 ? "scaleX(-1)" : ""});
         this.paperTiles.push({layer, x, y:start * sy, width:tile + .4, height:(end - start) * sy + .4, mirror:!!(i % 2)});
@@ -106,7 +116,7 @@
       if (scene === "ash") {
         const foot = element("div", "paper-foot", nodes);
         foot.style.top = end * sy + "px";
-        foot.style.background = theme === "light" ? "#f2f4f4" : "#020404";
+        foot.style.background = theme === "light" ? palette.paper : "#020404";
       }
       this.paper.replaceChildren(nodes);
     }
@@ -216,7 +226,7 @@
           ctx.restore();
         }
         if (old.scene === "ash") {
-          ctx.fillStyle = old.theme === "light" ? "#f2f4f4" : "#020404";
+          ctx.fillStyle = old.theme === "light" ? palette.paper : "#020404";
           ctx.fillRect(0, 1044 * h / H, w, h);
         }
       }

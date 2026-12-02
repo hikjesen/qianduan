@@ -305,6 +305,22 @@ a { text-decoration: none; }
 .scene-menu { right: max(12px, calc(17 * var(--u))); top: max(72px, 11%); }
 .transport-menu { left: max(12px, calc(24 * var(--u))); bottom: max(52px, calc(90 * var(--u) + env(safe-area-inset-bottom))); }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+:root[data-study="dusk"][data-theme="light"] {
+  --ink: #302435;
+  --muted: #412d40;
+  --paper: #fff0f1;
+  --line: #b591a3;
+  --rail: #785671;
+  --print: url("assets/dusk/fingerprint-light.png");
+}
+[data-study="dusk"] .material-light { background: #b9b0ce; }
+[data-study="dusk"][data-theme="light"] .log { color: #efedf0; }
+[data-study="dusk"][data-theme="light"] .barcode { color: #cbc9d0; }
+[data-study="dusk"][data-theme="light"] .infinity {
+  background-image: url("assets/dusk/infinity.png");
+  filter: none;
+}
+[data-study="dusk"][data-theme="light"] :focus-visible { outline-color: #57488f; }
 @media (max-height: 440px) {
   .ash-header { top: 7%; }
   .ash-theme { top: 18%; }

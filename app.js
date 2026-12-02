@@ -2,6 +2,7 @@
   "use strict";
 
   const root = document.documentElement;
+  const dusk = window.OpticalArt.dusk;
   const stage = document.getElementById("stage");
   const field = new window.OpticalField(document.getElementById("field"), invalidate);
   const settings = new URLSearchParams(location.search);
@@ -12,6 +13,9 @@
   let switchRight = 0;
   const status = document.getElementById("status");
   const themeButtons = [...document.querySelectorAll("[data-set-theme]")];
+  if (dusk) for (const button of themeButtons) {
+    if (button.dataset.setTheme === "light") button.textContent = "Dusk";
+  }
   const motionButtons = [...document.querySelectorAll('[data-action="motion"]')];
   const panels = [...document.querySelectorAll("button[aria-controls]")];
   let scene, info, elapsed, pinned, themeOrigin, playing, ready, scan;
@@ -38,7 +42,7 @@
     for (const button of themeButtons) {
       button.setAttribute("aria-pressed", String(button.dataset.setTheme === theme));
     }
-    document.querySelector('meta[name="theme-color"]').content = theme === "light" ? "#c2c3c8" : "#242427";
+    document.querySelector('meta[name="theme-color"]').content = theme === "dark" ? "#242427" : dusk ? "#b9b0ce" : "#c2c3c8";
   }
 
   function setPlaying(value) {
@@ -154,10 +158,13 @@
     document.querySelector(".cover").hidden = scene !== "cover";
     if (scene === "cover") switchRight = coverSwitch.offsetLeft + coverSwitch.offsetWidth;
     document.title = scene === "cover" ? "∞ / ASH" : "ASH / Light field";
+    if (dusk) document.title += " · 暮霞";
     slider.max = info.end.toFixed(2);
     closePanels();
     const value = settings.has("t") ? Number(settings.get("t")) : NaN;
-    const forced = ["light", "dark"].includes(settings.get("theme")) ? settings.get("theme") : null;
+    const requested = settings.get("theme");
+    const entryTheme = ["light", "dark"].includes(requested) ? requested : null;
+    const forced = dusk ? ((!initial && pinned) || entryTheme || "light") : entryTheme;
     resetTimeline(Number.isFinite(value) ? value : 0, forced, !reduced.matches && !Number.isFinite(value));
     field.resize();
     const assets = field.prepare(scene);
@@ -192,14 +199,14 @@
     else scan = playing && !reduced.matches && entry > 0 ? {releasing:true, start:elapsed, entry} : null;
     if (!tear) paintTheme(next);
     closePanels();
-    say(next === "dark" ? "Dark selected" : "Light selected");
+    say(next === "dark" ? "Dark selected" : dusk ? "Dusk selected" : "Light selected");
     invalidate();
   }
 
   function action(kind) {
     closePanels(true);
     if (kind === "replay") {
-      resetTimeline();
+      resetTimeline(0, dusk ? themeAtTime() : null);
       say("Scene restarted");
     } else {
       setPlaying(!playing);
@@ -228,7 +235,7 @@
   });
   slider.addEventListener("input", () => {
     const selected = Number(slider.value);
-    resetTimeline(selected, null, false);
+    resetTimeline(selected, dusk ? themeAtTime() : null, false);
   });
   stage.addEventListener("pointermove", event => {
     if (event.pointerType !== "mouse" || reduced.matches || !playing) return;
