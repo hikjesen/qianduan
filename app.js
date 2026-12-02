@@ -181,6 +181,7 @@
   function selectTheme(next) {
     const old = root.dataset.theme;
     if (playing && scan && !scan.releasing && pinned === next) return;
+    if (next !== old || scan) field.themeIntent(performance.now());
     const age = scan ? Math.max(0, elapsed - scan.start) : 0;
     const entry = scan ? manualWidth(scan, age) : 0;
     const oldPhase = scan && !scan.releasing && age < .2 ? scan.phase + age : phaseOf(old);

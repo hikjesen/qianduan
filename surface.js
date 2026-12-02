@@ -182,12 +182,12 @@
       this.veil.style.opacity = this.fade.opacity.toFixed(4);
     }
 
-    blendFrom(old, time) {
+    blendFrom(old, time, burst) {
       this.cancelBlend();
       const {width:w, height:h} = this;
       // A frozen outgoing frame costs one texture blend. Fading two live
       // material groups forces a second viewport-sized intermediate render.
-      const factor = Math.min(this.density, 960 / w, H / h);
+      const factor = Math.min(this.density, (burst ? W : 960) / w, H / h);
       const pw = Math.max(1, Math.round(w * factor)), ph = Math.max(1, Math.round(h * factor));
       if (this.veil.width !== pw || this.veil.height !== ph) {
         this.veil.width = pw; this.veil.height = ph;
@@ -201,28 +201,34 @@
         ctx.drawImage(old.slots[1].node, 0, 0, w, h);
         ctx.globalAlpha = 1;
       }
-      ctx.drawImage(old.starMap, 0, 0, w, .90 * h);
-      if (old.scene === "cover") ctx.drawImage(old.ink, 0, 0, w, 762 * h / H);
-      ctx.drawImage(old.foreground, 0, 0, w, h);
-      for (const p of old.paperTiles) {
-        if (!p.layer.complete || !p.layer.naturalWidth) continue;
-        ctx.save();
-        ctx.translate(p.x + (p.mirror ? p.width : 0), p.y);
-        if (p.mirror) ctx.scale(-1, 1);
-        ctx.drawImage(p.layer, 0, 0, p.width, p.height);
-        ctx.restore();
-      }
-      if (old.scene === "ash") {
-        ctx.fillStyle = old.theme === "light" ? "#f2f4f4" : "#020404";
-        ctx.fillRect(0, 1044 * h / H, w, h);
+      // Repeated taps only need an optical afterimage. Keep the incoming
+      // foreground live and avoid repeatedly copying device-sized canvases.
+      if (!burst) {
+        ctx.drawImage(old.starMap, 0, 0, w, .90 * h);
+        if (old.scene === "cover") ctx.drawImage(old.ink, 0, 0, w, 762 * h / H);
+        ctx.drawImage(old.foreground, 0, 0, w, h);
+        for (const p of old.paperTiles) {
+          if (!p.layer.complete || !p.layer.naturalWidth) continue;
+          ctx.save();
+          ctx.translate(p.x + (p.mirror ? p.width : 0), p.y);
+          if (p.mirror) ctx.scale(-1, 1);
+          ctx.drawImage(p.layer, 0, 0, p.width, p.height);
+          ctx.restore();
+        }
+        if (old.scene === "ash") {
+          ctx.fillStyle = old.theme === "light" ? "#f2f4f4" : "#020404";
+          ctx.fillRect(0, 1044 * h / H, w, h);
+        }
       }
       if (old.fade) {
         ctx.globalAlpha = old.fade.opacity;
-        ctx.drawImage(old.veil, 0, 0, w, h);
+        if (!burst || old.fade.opticalOnly) ctx.drawImage(old.veil, 0, 0, w, h);
         ctx.globalAlpha = 1;
         old.cancelBlend();
       }
-      this.fade = {start:time, duration:this.scene === "cover" ? .125 : .160, opacity:1};
+      if (burst) this.root.insertBefore(this.veil, this.starMap);
+      else this.root.append(this.veil);
+      this.fade = {start:time, duration:burst ? .075 : this.scene === "cover" ? .125 : .160, opacity:1, opticalOnly:burst};
       this.veil.style.opacity = "1";
       this.veil.hidden = false;
     }

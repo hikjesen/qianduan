@@ -78,6 +78,8 @@
       this.nativePages = new Map();
       this.pageWindow = "";
       this.onDetailReady = onDetailReady;
+      this.lastIntent = -Infinity;
+      this.burstUntil = -Infinity;
       this.pan = { x: 0, y: 0 };
       this.target = { x: 0, y: 0 };
       this.edge = new Float32Array(381);
@@ -126,13 +128,21 @@
       }
     }
 
+    themeIntent(now) {
+      if (now - this.lastIntent < 400) this.burstUntil = now + 450;
+      this.lastIntent = now;
+    }
+
     warmPages(info, theme, phase, position) {
       const tile = info[theme], native = tile.native;
       if (!native) return;
       const current = Math.floor(position / native.perPage);
       const following = Math.floor(Math.min(tile.count - 1, Math.ceil(position)) / native.perPage);
       const returning = phase * data.rate % (2 * (tile.count - 1)) > tile.count - 1;
-      const ahead = Math.max(0, Math.min(native.pages.length - 1, current + (returning ? -1 : 1)));
+      const within = position - current * native.perPage;
+      const untilBoundary = returning ? within : native.perPage - within;
+      const prefetch = untilBoundary <= 2.9 && performance.now() - this.lastIntent > 310;
+      const ahead = prefetch ? Math.max(0, Math.min(native.pages.length - 1, current + (returning ? -1 : 1))) : current;
       this.firstNative = native.pages[current];
       this.secondNative = native.pages[following];
       const key = this.firstNative + "|" + following + "|" + ahead;
@@ -141,11 +151,13 @@
       const names = new Set([this.firstNative, this.secondNative, native.pages[ahead]]);
       const opposite = info[theme === "light" ? "dark" : "light"].native;
       if (names.size < 3 && opposite) names.add(opposite.pages[0]);
-      for (const [name, item] of this.nativePages) {
-        if (!names.has(name)) { item.release(); this.nativePages.delete(name); }
-      }
       for (const name of names) {
         if (this.nativePages.has(name)) continue;
+        if (this.nativePages.size >= 3) {
+          const evicted = [...this.nativePages.keys()].find(key => !names.has(key));
+          this.nativePages.get(evicted).release();
+          this.nativePages.delete(evicted);
+        }
         const item = loadImage(name, this.nativePages);
         item.ready.then(ok => {
           if (ok && this.nativePages.get(name) === item && (name === this.firstNative || name === this.secondNative)) {
@@ -360,7 +372,7 @@
       if (this.width <= 0 || this.height <= 0) return;
       const surface = this.surfaces[theme];
       if (this.lastTheme && this.lastTheme !== theme) {
-        if (allowBlend) surface.blendFrom(this.surfaces[this.lastTheme], time);
+        if (allowBlend) surface.blendFrom(this.surfaces[this.lastTheme], time, performance.now() < this.burstUntil);
         else this.resetBlend();
       }
       surface.updateBlend(time);
