@@ -4,11 +4,11 @@
 
 本页对应清晰化分支 `feat/visual-clarity`，基于 `main` 的 `2c644f4`。封面及 ASH 的明暗光场均采用原片宽度，装饰指纹与 ∞ 重新绘制。想看差别，可按原尺寸查看波峰、日志、条码和图标的局部截图。[清晰化前后无损对照](docs/clarity-comparison.png)
 
-黑白切换使用连续扫屏和可反向的短叠化。墨层只更新边界扫过的物理像素。第三种天空配色「暮霞 / DUSK」已有独立设计稿，包含两页的实际构图与色板。[暮霞方案与样张](docs/pink-sky.md)
+黑白切换使用连续扫屏和可反向的短叠化。三倍屏模拟中，封面的切换平均帧率从 36.2 提升到 59.6 FPS。第三种配色「暮霞 / DUSK」的设计稿使用粉色天空与香槟金故障印版，含两页样张、色板和可复用的金版素材。[帧率与连切压力实测](docs/motion-performance.md) · [暮霞方案与样张](docs/pink-sky.md)
 
-![同一次浏览器渲染中的两个场景，左侧为封面，右侧为 ASH](docs/preview.webp)
+[![打开 60 FPS 亮暗切换实录，左为封面，右为 ASH](docs/motion-poster.webp)](docs/motion-60fps.mp4)
 
-左侧封面和右侧 ASH 同时从第 0 秒播放。动图为 1164 × 1128，每个场景占 576 像素宽。[原片与当前分支的逐帧对照](docs/reference-comparison.webp) · [前一轮浅色调色记录](docs/daylight-comparison.webp)
+最新 MP4 为 1164 × 1128、60 FPS。前半段按参考片自动转暗，后半段演示手动切换和快速反向。每个场景占 576 像素宽。[播放 60 FPS 实录](docs/motion-60fps.mp4) · [清晰化阶段与原片的逐帧对照](docs/reference-comparison.webp) · [前一轮浅色调色记录](docs/daylight-comparison.webp)
 
 ## 打开与操作
 
@@ -26,7 +26,7 @@
 
 ## 动效实现
 
-`field.js` 在 Canvas 中插值原尺寸光场，叠加星点、故障切边和带透明孔洞的纸面纹理。每六帧组成一个高清分页，随播放位置预取，渲染器同时持有最多三个高清分页。加载中或分页缺失时，同一时间点的 224 像素图集提供预览。`app.js` 控制两段独立时间线和交互。文字、按钮、菜单与进度条均为 HTML。
+`field.js` 选择相邻原尺寸采样，`surface.js` 管理交替使用的光场画布、固定星图、纸面和过渡余像。显示帧之间由浏览器合成透明度。封面逐行更新墨层边界扫过的物理像素。每六帧组成一个高清分页，按需载入，最多保留三个高清分页。加载中或分页缺失时，同一时间点的 224 像素图集提供预览。`app.js` 控制时间线与交互。
 
 两段光场分别按原片的色散与移动速度采样。封面约在 4.37 秒开始扫屏，4.57 秒转暗。ASH 在 4.33 秒切换。原片结束后，深色光场往返流动。视频只展示了部分交互，复刻将指纹、菜单和底栏用于场景导航与回放。
 
@@ -38,7 +38,7 @@
 
 可用 Node.js、`playwright-core` 和 Chromium 重跑验收。在这些工具已就绪的环境运行 `node tools/check.cjs`。如使用自选的 Chromium，可用环境变量 `CHROMIUM_EXECUTABLE` 指定可执行文件。附加一个目录参数即可保存对照用截图，例如 `node tools/check.cjs ./screenshots`。
 
-同一环境可用 `node tools/record-preview.cjs` 重录页首的双场景动画，需 FFmpeg 支持 `libwebp_anim` 编码器。
+使用支持 `libx264` 的 FFmpeg，可运行 `node tools/record-preview.cjs docs/motion-60fps.mp4 --switch-demo` 重录页首实录。直接运行 `node tools/record-preview.cjs` 则导出 15 FPS WebP，需要 `libwebp_anim` 编码器。性能基准另用真实时钟执行，命令见 [实测说明](docs/motion-performance.md)。
 
 要重录浅色对照，将初版提交 `de41082` 的页面和素材放入另一个目录，再运行 `node tools/record-preview.cjs --compare-light 旧版目录`。两侧浏览器使用同一时钟，先播放封面，再播放 ASH。
 
