@@ -34,6 +34,7 @@ async function main() {
     page.on("console", entry => { if (entry.type() === "error") errors.push(entry.text()); });
     page.on("requestfailed", request => errors.push(request.url() + " " + request.failure().errorText));
     const html = page.locator("html");
+    const pixels = () => page.locator("canvas").evaluate(c => c.toDataURL());
     const ready = async (scene) => {
       await page.waitForFunction(s => {
         const d = document.documentElement.dataset;
@@ -55,10 +56,30 @@ async function main() {
         await go(scene, "?frame=video&t=" + t);
         assert.equal(await html.getAttribute("data-playing"), "false");
         assert.equal(await html.getAttribute("data-theme"), t < (scene === "cover" ? 137 / 30 : 130 / 30) ? "light" : "dark");
+        if (scene === "cover" && t === 3) {
+          const clearSwitch = await page.locator("canvas").evaluate(canvas => {
+            // Behind the HTML switch, an isolated star is fine. A horizontal
+            // run of dark ink here would strike through the lettering.
+            const { data, width } = canvas.getContext("2d").getImageData(28, 15, 146, 30);
+            let run = 0;
+            for (let pixel = 0; pixel < data.length / 4; pixel++) {
+              if (pixel % width === 0) run = 0;
+              const offset = 4 * pixel;
+              run = Math.max(data[offset], data[offset + 1], data[offset + 2]) < 100 ? run + 1 : 0;
+              if (run >= 12) return false;
+            }
+            return true;
+          });
+          assert.ok(clearSwitch, "Ink crosses the light-theme switch");
+        }
         await shot(scene + "-" + t);
       }
+      await go(scene, "?theme=light");
+      const start = await pixels();
+      await page.waitForTimeout(320);
+      assert.notEqual(await pixels(), start, scene + " light field is static");
     }
-    console.log("PASS recording frame and ten timeline checkpoints");
+    console.log("PASS ten timeline checkpoints, light motion and clean lettering");
 
     await go("cover");
     assert.equal(await html.getAttribute("data-theme"), "light");
@@ -78,7 +99,6 @@ async function main() {
     await page.getByRole("button", { name: "Playback controls" }).click();
     await page.getByRole("button", { name: "Pause motion" }).click();
     assert.equal(await html.getAttribute("data-playing"), "false");
-    const pixels = () => page.locator("canvas").evaluate(c => c.toDataURL());
     await page.waitForTimeout(80);
     const frozen = await pixels();
     await page.waitForTimeout(120);
@@ -108,18 +128,22 @@ async function main() {
     for (const [width, height] of [[320, 568], [390, 844], [844, 390], [1440, 900]]) {
       await page.setViewportSize({ width, height });
       for (const scene of ["cover", "ash"]) {
-        await go(scene, "?t=7.1");
-        assert.equal(await html.getAttribute("data-theme"), "dark");
-        const geometry = await page.evaluate(() => {
-          const list = [...document.querySelectorAll(".interface button,.interface a,.interface input,.vow,.model")];
-          return list.map(n => n.getBoundingClientRect()).filter(b => b.width && b.height)
-            .every(b => b.left >= -.5 && b.right <= innerWidth + .5 && b.top >= -.5 && b.bottom <= innerHeight + .5);
-        });
-        assert.ok(geometry, scene + " control outside " + width + " × " + height);
-        if (width === 390 || width === 1440) await shot(scene + "-" + width);
+        for (const [exposure, time] of [["light", 3], ["dark", 7.1]]) {
+          await go(scene, "?t=" + time);
+          assert.equal(await html.getAttribute("data-theme"), exposure);
+          const geometry = await page.evaluate(() => {
+            const list = [...document.querySelectorAll(".interface button,.interface a,.interface input,.vow,.model")];
+            return list.map(n => n.getBoundingClientRect()).filter(b => b.width && b.height)
+              .every(b => b.left >= -.5 && b.right <= innerWidth + .5 && b.top >= -.5 && b.bottom <= innerHeight + .5);
+          });
+          assert.ok(geometry, scene + " " + exposure + " control outside " + width + " × " + height);
+          if (width === 390 || width === 1440) {
+            await shot(exposure === "light" ? scene + "-light-" + width : scene + "-" + width);
+          }
+        }
       }
     }
-    console.log("PASS both layouts at 320 x 568, 390 x 844, 844 x 390 and 1440 x 900");
+    console.log("PASS light and dark layouts at 320 x 568, 390 x 844, 844 x 390 and 1440 x 900");
     await page.emulateMedia({ reducedMotion: "reduce" });
     await go("cover");
     assert.equal(await html.getAttribute("data-playing"), "false");

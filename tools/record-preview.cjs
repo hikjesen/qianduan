@@ -4,43 +4,64 @@ const { once } = require("node:events");
 const fs = require("node:fs/promises");
 const path = require("node:path");
 const { pathToFileURL } = require("node:url");
+const { parseArgs } = require("node:util");
 const { chromium } = require("playwright-core");
 
 async function main() {
   const root = path.resolve(__dirname, "..");
-  const output = path.resolve(process.argv[2] || path.join(root, "docs", "preview.webp"));
+  const { positionals, values } = parseArgs({ allowPositionals: true, options: { "compare-light": { type: "string" } } });
+  const baseline = values["compare-light"];
+  const filename = baseline ? "daylight-comparison.webp" : "preview.webp";
+  const output = path.resolve(positionals[0] || path.join(root, "docs", filename));
+  const entry = pathToFileURL(path.join(root, "index.html")).href;
+  let passes = [{ left: entry + "#cover", right: entry + "#ash", frames: 144 }];
+  if (baseline) {
+    const before = path.resolve(baseline, "index.html");
+    await fs.access(before);
+    passes = ["cover", "ash"].map(scene => ({
+      left: pathToFileURL(before).href + "?theme=light#" + scene, right: entry + "?theme=light#" + scene,
+      label: scene === "cover" ? "∞ 封面" : "ASH", frames: 64,
+    }));
+  }
   await fs.mkdir(path.dirname(output), { recursive: true });
   const temp = await fs.mkdtemp(path.join(path.dirname(output), ".ash-preview-"));
   const wrapper = path.join(temp, "stage.html");
   const staged = path.join(temp, "render.webp");
-  const entry = pathToFileURL(path.join(root, "index.html")).href;
   let browser, encoder;
   try {
-    await fs.writeFile(wrapper, `<!doctype html><meta charset="utf-8">
-      <style>body{display:flex;gap:8px;margin:0;background:#090a0a}iframe{border:0;width:264px;height:518px}</style>
-      <iframe src="${entry}#cover"></iframe><iframe src="${entry}#ash"></iframe>`);
     browser = await chromium.launch({ headless: true, executablePath: process.env.CHROMIUM_EXECUTABLE || undefined });
-    const page = await browser.newPage({ viewport: { width: 536, height: 518 }, deviceScaleFactor: 1 });
+    const page = await browser.newPage({ viewport: { width: 536, height: baseline ? 550 : 518 }, deviceScaleFactor: 1 });
     await page.clock.install({ time: new Date("2026-01-01T00:00:00Z") });
     await page.clock.pauseAt(new Date("2026-01-01T00:00:01Z"));
-    await page.goto(pathToFileURL(wrapper).href, { waitUntil: "networkidle" });
-    const frames = page.frames().filter(frame => frame.parentFrame());
-    if (frames.length !== 2) throw Error("Both scenes must be open");
-    for (const frame of frames) {
-      if (await frame.locator("html").getAttribute("data-assets") !== "ready") throw Error("Incomplete image assets");
-    }
     encoder = spawn("ffmpeg", ["-hide_banner", "-loglevel", "error", "-y", "-f", "image2pipe",
       "-framerate", "15", "-i", "pipe:0", "-c:v", "libwebp_anim", "-quality", "84", "-loop", "0",
       "-compression_level", "5", "-pix_fmt", "yuv420p", staged], { stdio: ["pipe", "ignore", "inherit"] });
     const finished = once(encoder, "close");
-    for (let i = 0; i < 144; i++) {
-      if (i) await page.clock.runFor(Math.round(i * 1000 / 15) - Math.round((i - 1) * 1000 / 15));
-      if ([0, 66, 78, 143].includes(i)) {
-        const themes = await Promise.all(frames.map(frame => frame.locator("html").getAttribute("data-theme")));
-        const expected = i === 0 ? "light/light" : i === 66 ? "light/dark" : "dark/dark";
-        if (themes.join("/") !== expected) throw Error("Theme timing changed at preview frame " + i);
+    for (const [index, pass] of passes.entries()) {
+      const pane = (src, edition) => {
+        const caption = pass.label ? `<figcaption>${pass.label} · ${edition}</figcaption>` : "";
+        return `<figure>${caption}<iframe src="${src}"></iframe></figure>`;
+      };
+      await fs.writeFile(wrapper, `<!doctype html><meta charset="utf-8">
+        <style>body{display:flex;gap:8px;margin:0;background:#090a0a;color:#eff1f3}
+        figure{margin:0}iframe{display:block;border:0;width:264px;height:518px}
+        figcaption{box-sizing:border-box;height:32px;padding:0 10px;font:600 13px/32px system-ui,sans-serif}</style>
+        ${pane(pass.left, "旧版")}${pane(pass.right, "新版")}`);
+      await page.goto(pathToFileURL(wrapper).href + "?pass=" + index, { waitUntil: "networkidle" });
+      const frames = page.frames().filter(frame => frame.parentFrame());
+      if (frames.length !== 2) throw Error("Both scenes must be open");
+      for (const frame of frames) {
+        if (await frame.locator("html").getAttribute("data-assets") !== "ready") throw Error("Incomplete image assets");
       }
-      if (!encoder.stdin.write(await page.screenshot())) await once(encoder.stdin, "drain");
+      for (let i = 0; i < pass.frames; i++) {
+        if (i) await page.clock.runFor(Math.round(i * 1000 / 15) - Math.round((i - 1) * 1000 / 15));
+        if ([0, 66, 78, pass.frames - 1].includes(i)) {
+          const themes = await Promise.all(frames.map(frame => frame.locator("html").getAttribute("data-theme")));
+          const expected = baseline || i === 0 ? "light/light" : i === 66 ? "light/dark" : "dark/dark";
+          if (themes.join("/") !== expected) throw Error("Theme timing changed at preview frame " + i);
+        }
+        if (!encoder.stdin.write(await page.screenshot())) await once(encoder.stdin, "drain");
+      }
     }
     encoder.stdin.end();
     const [code] = await finished;

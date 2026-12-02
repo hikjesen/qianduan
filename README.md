@@ -4,7 +4,7 @@
 
 ![同一次浏览器渲染中的两个场景，左侧为封面，右侧为 ASH](docs/preview.webp)
 
-左侧封面和右侧 ASH 同时从第 0 秒播放。可另行查看 [原片与浏览器的逐帧对照](docs/reference-comparison.webp)。
+左侧封面和右侧 ASH 同时从第 0 秒播放。另有一段浅色新旧对照，左边是初版，右边是新版。留意波峰的金色上沿、青蓝下沿，以及高光经过时短暂亮起的星点。[浅色新旧动态对照](docs/daylight-comparison.webp) · [原片与浏览器的逐帧对照](docs/reference-comparison.webp)
 
 ## 打开与操作
 
@@ -26,6 +26,8 @@
 
 两段光场分别按原片的色散与移动速度采样。封面约在 4.37 秒开始扫屏，4.57 秒转暗。ASH 在 4.33 秒切换。原片结束后，深色光场往返流动。视频只展示了部分交互，复刻将指纹、菜单和底栏用于场景导航与回放。
 
+浅色模式会追踪原片波峰，沿其法线展开冷暖色边与六道细折射纹。移动高光的位置与光场一起采样，浏览器据此点亮波峰附近已有的星点。想单独观看浅色循环，可打开 `index.html?theme=light#cover` 或 `index.html?theme=light#ash`。
+
 运行页面无需安装依赖。若要从原始 MP4 重新生成纹理，准备 FFmpeg、NumPy、Pillow、SciPy，然后运行 `python tools/sample_reference.py 封面.mp4 ASH.mp4`。脚本接收本地文件路径。仓库中保存的是处理后的美术素材。
 
 ## 浏览器验收
@@ -33,5 +35,7 @@
 可用 Node.js、`playwright-core` 和 Chromium 重跑验收。在这些工具已就绪的环境运行 `node tools/check.cjs`。如使用自选的 Chromium，可用环境变量 `CHROMIUM_EXECUTABLE` 指定可执行文件。附加一个目录参数即可保存对照用截图，例如 `node tools/check.cjs ./screenshots`。
 
 同一环境可用 `node tools/record-preview.cjs` 重录页首的双场景动画，需 FFmpeg 支持 `libwebp_anim` 编码器。
+
+要重录浅色对照，将初版提交 `de41082` 的页面和素材放入另一个目录，再运行 `node tools/record-preview.cjs --compare-light 旧版目录`。两侧浏览器使用同一时钟，先播放封面，再播放 ASH。
 
 测量方式、各时间点的色差及接续状态见 [交接文档](HANDOFF.md)。

@@ -69,7 +69,7 @@
       const info = data.scenes[scene];
       const names = [info.light.file, info.dark.file, scene + "-paper-light.webp",
         scene + "-paper-dark.webp", "fingerprint-light.png", "fingerprint-dark.png", "infinity.png"];
-      if (scene === "cover") names.push("ink-light.webp", "ink-dark.webp", "ink-fringe.png");
+      if (scene === "cover") names.push("ink-light.webp", "ink-dark.webp", "ink-fringe.png", "ink-fringe-light.png");
       return Promise.all(names.map(name => loadImage(name).ready));
     }
 
@@ -225,7 +225,7 @@
         ctx.fillRect(edge[p.row] - (p.left + p.width) * u, p.row * 2 * sy, p.width * u, p.height * u);
       }
       ctx.globalAlpha = 1;
-      const fringe = bitmap("ink-fringe.png");
+      const fringe = bitmap(theme === "light" ? "ink-fringe-light.png" : "ink-fringe.png");
       if (fringe) {
         ctx.drawImage(fringe, w * .595 - 342.72 * sx - sweep * w, 0, 576 * sx, 715 * sy);
       }
