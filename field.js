@@ -10,11 +10,21 @@
   function loadImage(name, store = cache) {
     if (!store.has(name)) {
       const image = new Image();
+      image.decoding = "async";
       let finish;
+      let decoded = false, released = false;
       const ready = new Promise(resolve => { finish = resolve; });
-      image.onload = () => finish(true);
+      image.onload = async () => {
+        try {
+          if (image.decode) await image.decode();
+          decoded = !released;
+          finish(decoded);
+        } catch { finish(false); }
+      };
       image.onerror = () => finish(false);
-      store.set(name, { image, ready, release() {
+      store.set(name, { image, ready, get decoded() { return decoded; }, release() {
+        released = true;
+        finish(false);
         if (!image.complete) {
           image.onload = image.onerror = null;
           image.removeAttribute("src");
@@ -28,7 +38,7 @@
 
   function bitmap(name, store = cache) {
     const item = store.get(name);
-    return item && item.image.complete && item.image.naturalWidth ? item.image : null;
+    return item && item.decoded ? item.image : null;
   }
 
   function noise(seed) {
@@ -56,7 +66,14 @@
   class OpticalField {
     constructor(canvas, onDetailReady = () => {}) {
       this.canvas = canvas;
-      this.ctx = canvas.getContext("2d", { alpha: false });
+      const host = document.createElement("div");
+      host.className = "art-exposures";
+      host.setAttribute("aria-hidden", "true");
+      canvas.before(host);
+      this.surfaces = {
+        light: new window.OpticalSurface(host, "light", canvas),
+        dark: new window.OpticalSurface(host, "dark"),
+      };
       this.width = this.height = this.density = 0;
       this.nativePages = new Map();
       this.pageWindow = "";
@@ -64,6 +81,7 @@
       this.pan = { x: 0, y: 0 };
       this.target = { x: 0, y: 0 };
       this.edge = new Float32Array(381);
+      this.lurch = Float32Array.from(this.edge, (_, i) => 1 + .025 * Math.sin(Math.floor(i / 6) * 19.3));
       this.dust = Array.from({ length: 145 }, (_, i) => ({
         x: noise(i + 4), y: noise(i + 203), size: .6 + 1.35 * noise(i + 480),
         phase: 6 * noise(i + 780), bright: noise(i + 20) > .51,
@@ -75,6 +93,9 @@
     }
 
     prepare(scene) {
+      this.lastTheme = null;
+      this.scene = scene;
+      this.configure(scene);
       const info = data.scenes[scene];
       const names = [info.light.file, info.dark.file, scene + "-paper-light.webp",
         scene + "-paper-dark.webp", "fingerprint-light.png", "fingerprint-dark.png", "infinity.png"];
@@ -82,7 +103,27 @@
       for (const [name, item] of cache) {
         if (!names.includes(name)) { item.release(); cache.delete(name); }
       }
-      return Promise.all(names.map(name => loadImage(name).ready));
+      return Promise.all(names.map(name => loadImage(name).ready)).then(result => {
+        if (this.scene === scene && this.width > 0 && this.height > 0) {
+          // Decode and prime the first material for either switch direction.
+          for (const theme of ["light", "dark"]) {
+            const surface = this.surfaces[theme], tile = info[theme];
+            const native = tile.native && bitmap(tile.native.pages[0], this.nativePages);
+            surface.put(0, native, bitmap(tile.file), tile, info.depth);
+            const ink = scene === "cover" && bitmap("ink-" + theme + ".webp");
+            if (ink) { surface.clearForeground(); surface.pattern(ink); this.strips(theme, 0, 0); }
+          }
+        }
+        return result;
+      });
+    }
+
+    configure(scene) {
+      if (!(this.width > 0 && this.height > 0)) return;
+      for (const theme of ["light", "dark"]) {
+        const surface = this.surfaces[theme];
+        if (surface.configure(scene, this.width, this.height, this.density)) this.stars(scene, theme, 0, 0, true);
+      }
     }
 
     warmPages(info, theme, phase, position) {
@@ -122,20 +163,15 @@
       this.width = rect.width;
       this.height = rect.height;
       this.density = density;
-      this.canvas.width = Math.max(1, Math.round(this.width * density));
-      this.canvas.height = Math.max(1, Math.round(this.height * density));
-      this.ctx.setTransform(this.canvas.width / Math.max(1, this.width), 0, 0,
-        this.canvas.height / Math.max(1, this.height), 0, 0);
       this.unit = Math.min(this.width / 576, this.height / designHeight);
+      if (this.scene) this.configure(this.scene);
     }
 
     optics(scene, theme, phase) {
-      const { ctx, width: w, height: h } = this;
       const info = data.scenes[scene];
       const tile = info[theme];
       const preview = bitmap(tile.file);
       const native = tile.native;
-      const last = tile.count - 1;
       const position = samplePosition(phase, tile.count);
       const i = Math.floor(position);
       this.warmPages(info, theme, phase, position);
@@ -143,42 +179,19 @@
       const first = pageFor(i), second = pageFor(Math.ceil(position));
       const quality = first && second ? "native" : preview ? "preview" : "loading";
       if (this.canvas.dataset.quality !== quality) this.canvas.dataset.quality = quality;
-      ctx.fillStyle = theme === "light" ? "#c3c4c9" : "#252528";
-      ctx.fillRect(0, 0, w, h);
-      if (!first && !preview) {
-        const glow = ctx.createRadialGradient(w * .3, h * .4, 0, w * .3, h * .4, h * .55);
-        glow.addColorStop(0, theme === "light" ? "#edeaf1" : "#514b59");
-        glow.addColorStop(1, "transparent");
-        ctx.fillStyle = glow;
-        ctx.fillRect(0, 0, w, h);
-        return;
-      }
-      const destH = h * info.depth / designHeight;
-      const shiftX = this.pan.x * 1.7 * this.unit, shiftY = this.pan.y * 1.5 * this.unit;
-      const dx = shiftX - Math.abs(shiftX), dy = shiftY - Math.abs(shiftY);
-      const dw = w + 2 * Math.abs(shiftX), dh = destH + 2 * Math.abs(shiftY);
-      const draw = (index, page, opacity) => {
-        const sheet = page || preview;
-        if (!sheet) return;
-        const { width, height } = page ? native : tile;
-        const columns = page ? native.columns : data.columns;
-        const cell = page ? index % native.perPage : index;
-        const x = (cell % columns) * (width + 2 * data.gutter) + data.gutter;
-        const y = Math.floor(cell / columns) * (height + 2 * data.gutter) + data.gutter;
-        ctx.globalAlpha = opacity;
-        ctx.drawImage(sheet, x, y, width, height, dx, dy, dw, dh);
-        ctx.drawImage(sheet, x, y + height - 1, width, 1, dx, dy + dh - .35, dw, h - destH + 1);
-      };
-      draw(i, first, 1);
-      if (position - i > .001 && i < last) draw(i + 1, second, position - i);
-      ctx.globalAlpha = 1;
+      const surface = this.surfaces[theme];
+      surface.put(i, first, preview, tile, info.depth);
+      if (Math.ceil(position) !== i) surface.put(i + 1, second, preview, tile, info.depth);
+      surface.mix(position, this.pan, this.unit);
     }
 
-    stars(scene, theme, t, phase) {
-      const { ctx, width: w, height: h, unit: u } = this;
+    stars(scene, theme, t, phase, fixed = false) {
+      const { width: w, height: h, unit: u } = this;
+      const surface = this.surfaces[theme];
+      const ctx = fixed ? surface.starContext : scene === "cover" ? surface.inkContext : surface.ctx;
       const sx = w / 576, sy = h / designHeight;
       const dark = theme === "dark";
-      const focus = !dark && data.scenes[scene].light.focus;
+      const focus = !fixed && !dark && data.scenes[scene].light.focus;
       let focusX, focusY;
       if (focus) {
         const position = samplePosition(phase, focus.length);
@@ -190,22 +203,31 @@
       }
       ctx.save();
       const px = this.density;
-      ctx.translate(Math.round(this.pan.x * 2 * u * px) / px, Math.round(this.pan.y * 2 * u * px) / px);
+      const panX = fixed ? 0 : Math.round(this.pan.x * 2 * u * px) / px;
+      const panY = fixed ? 0 : Math.round(this.pan.y * 2 * u * px) / px;
+      ctx.translate(panX, panY);
       const stars = data.scenes[scene].stars[theme];
       for (let i = 0; i < stars.length; i++) {
         const [x, y, contrast, diameter] = stars[i];
-        const alpha = Math.abs(contrast) / 100 * (.90 + .10 * Math.sin(t * 1.55 + x));
-        const s = diameter * .1 * u;
-        ctx.fillStyle = contrast < 0 ? (dark ? "#16151d" : "#353a4b") : "#fcfcf7";
-        ctx.globalAlpha = alpha * .32;
-        ctx.fillRect(x * sx - s * .76, y * sy - s * .76, s * 1.52, s * 1.52);
-        ctx.globalAlpha = alpha;
-        ctx.fillRect(Math.round((x * sx - s * .43) * px) / px, Math.round((y * sy - s * .43) * px) / px,
-          Math.max(1, Math.round(s * .86 * px)) / px, Math.max(1, Math.round(s * .9 * px)) / px);
-        if (i % 6 === 0) {
-          ctx.fillStyle = i % 12 ? "#75bcea" : "#d79472";
-          ctx.globalAlpha = alpha * .4;
-          ctx.fillRect(x * sx + s / 2, y * sy, s * .7, s);
+        const flickers = i % 8 === 0;
+        if (fixed !== flickers) {
+          const alpha = Math.abs(contrast) / 100 * (.90 + .10 * Math.sin(t * 1.55 + x));
+          const s = diameter * .1 * u;
+          ctx.fillStyle = contrast < 0 ? (dark ? "#16151d" : "#353a4b") : "#fcfcf7";
+          ctx.globalAlpha = alpha * .32;
+          ctx.fillRect(x * sx - s * .76, y * sy - s * .76, s * 1.52, s * 1.52);
+          ctx.globalAlpha = alpha;
+          ctx.fillRect(Math.round((x * sx - s * .43) * px) / px, Math.round((y * sy - s * .43) * px) / px,
+            Math.max(1, Math.round(s * .86 * px)) / px, Math.max(1, Math.round(s * .9 * px)) / px);
+          if (i % 6 === 0) {
+            ctx.fillStyle = i % 12 ? "#75bcea" : "#d79472";
+            ctx.globalAlpha = alpha * .4;
+            ctx.fillRect(x * sx + s / 2, y * sy, s * .7, s);
+          }
+          if (!fixed && scene === "ash") {
+            const r = s * 2 + 2;
+            surface.dirty.push([x * sx + panX - r, y * sy + panY - r, 2*r, 2*r]);
+          }
         }
         if (focus && contrast > 40) {
           const catchLight = 1 - ((x - focusX) / 76) ** 2 - ((y - focusY) / 57) ** 2;
@@ -216,9 +238,14 @@
             glint(ctx, x * sx + .9 * u, y * sy + u, radius * 1.17, "#768bad");
             ctx.globalAlpha = .92 * shine;
             glint(ctx, x * sx, y * sy, radius, "#fffdf2");
+            if (scene === "ash") {
+              const r = radius * 1.3 + 3;
+              surface.dirty.push([x * sx + panX - r, y * sy + panY - r, 2*r, 2*r]);
+            }
           }
         }
       }
+      if (!fixed) { ctx.restore(); return; }
       const count = Math.min(this.dust.length, Math.round((scene === "cover" ? 88 : 56) * Math.sqrt(sx / sy)));
       for (let i = 0; i < count; i++) {
         const p = this.dust[i];
@@ -248,7 +275,8 @@
     }
 
     strips(theme, phase, sweep) {
-      const { ctx, width: w, height: h, unit: u, edge } = this;
+      const { width: w, height: h, unit: u, edge } = this;
+      const surface = this.surfaces[theme], ctx = surface.inkContext;
       const sy = h / designHeight;
       const sx = Math.min(w / 576, sy * 1.36);
       const profile = data.edges[theme];
@@ -259,19 +287,50 @@
       const interval = profile.times[hi] - profile.times[lo];
       const mix = interval ? Math.min(1, (time - profile.times[lo]) / interval) : 0;
       const aa = profile.rows[lo], bb = profile.rows[hi];
-      const path = new Path2D();
-      path.moveTo(w + 1, 0);
+      const body = surface.ctx, width = surface.foreground.width, px = width / w;
+      const ink = bitmap("ink-" + theme + ".webp");
+      body.save();
+      body.setTransform(1,0,0,1,0,0);
+      if (surface.printSource !== ink) {
+        body.clearRect(0,0,width,surface.rowY[381]);
+        surface.previousEdge.fill(width);
+        surface.printSource = ink;
+      }
+      let reveal, erase;
+      const chromatic = sweep > .035;
+      const blue = chromatic ? new Path2D() : null, red = chromatic ? new Path2D() : null;
       for (let i = 0; i < edge.length; i++) {
         const row = Math.min(aa.length - 1, i);
         const value = aa[row] + (bb[row] - aa[row]) * mix;
-        const lurch = sweep * w * (1 + .025 * Math.sin(Math.floor(i / 6) * 19.3));
-        edge[i] = Math.round((w * .595 + (value - 342.72) * sx - lurch) * this.density) / this.density;
-        path.lineTo(edge[i], Math.round(2 * i * sy * this.density) / this.density);
-        path.lineTo(edge[i], Math.round((2 * i + 2) * sy * this.density) / this.density);
+        const lurch = sweep * w * this.lurch[i];
+        const physical = Math.round((w * .595 + (value - 342.72) * sx - lurch) * px);
+        edge[i] = physical / px;
+        const left = Math.min(width, Math.max(0, physical)), old = surface.previousEdge[i];
+        if (left !== old) {
+          const top = surface.rowY[i], height = surface.rowY[i+1] - top;
+          if (left < old) (reveal ??= new Path2D()).rect(left, top, old-left, height);
+          else (erase ??= new Path2D()).rect(old, top, left-old, height);
+          surface.previousEdge[i] = left;
+        }
+        if (chromatic) {
+          const offset = 5 * u * sweep;
+          blue.rect(edge[i] - 2 * offset, 2*i*sy, offset + .5*u, 2*sy);
+          red.rect(edge[i] - offset, 2*i*sy, offset + .5*u, 2*sy);
+        }
       }
-      const end = edge.length * 2 * sy;
-      path.lineTo(w + 1, end);
-      path.closePath();
+      // The print is stationary. Update only the newly exposed/covered spans,
+      // preserving its full device-pixel edge and the already-painted interior.
+      if (erase) {
+        body.globalCompositeOperation = "destination-out";
+        body.fillStyle = "#000";
+        body.fill(erase);
+        body.globalCompositeOperation = "source-over";
+      }
+      if (reveal) {
+        body.fillStyle = ink ? surface.pattern(ink) : "#08090a";
+        body.fill(reveal);
+      }
+      body.restore();
       ctx.fillStyle = theme === "light" ? "#242426" : "#040607";
       ctx.globalAlpha = theme === "light" ? .26 : .65;
       for (const p of this.fragments) {
@@ -282,77 +341,36 @@
       if (fringe) {
         ctx.drawImage(fringe, w * .595 - 342.72 * sx - sweep * w, 0, 576 * sx, 715 * sy);
       }
-      if (sweep > .035) {
-        for (const [offset, color] of [[-10, "#1889df"], [-5, "#d25732"]]) {
-          ctx.save();
-          ctx.translate(offset * u * sweep, 1.2 * u * sweep);
-          ctx.globalAlpha = Math.min(.92, 2 * sweep);
-          ctx.fillStyle = color;
-          ctx.fill(path);
-          ctx.restore();
-        }
+      if (chromatic) {
+        ctx.globalAlpha = Math.min(.92, 2 * sweep);
+        ctx.fillStyle = "#1889df"; ctx.fill(blue);
+        ctx.fillStyle = "#d25732"; ctx.fill(red);
+        ctx.globalAlpha = 1;
       }
-      ctx.save();
-      ctx.clip(path);
-      ctx.fillStyle = "#08090a";
-      ctx.fillRect(0, 0, w, end);
-      const ink = bitmap("ink-" + theme + ".webp");
-      if (ink) {
-        const tileW = Math.min(w, Math.max(w * .46, 590 * sy));
-        const topH = ink.height * sy;
-        for (let x = w - tileW; x > -tileW; x -= tileW) {
-          ctx.drawImage(ink, x, 0, tileW + .4, topH);
-          ctx.drawImage(ink, 0, ink.height - 2, ink.width, 2, x, topH - .4, tileW + .4, end - topH + 1);
-        }
-      }
-      ctx.restore();
-      if (sweep > .76 && theme === "light") {
-        ctx.fillStyle = "rgba(232,229,238,.29)";
-        ctx.beginPath();
-        ctx.arc(46 * u, 25 * sy, 14 * u, 0, TAU);
-        ctx.fill();
-      }
+      const tapHidden = !(sweep > .76 && theme === "light");
+      if (surface.tap.hidden !== tapHidden) surface.tap.hidden = tapHidden;
     }
 
-    paper(scene, theme) {
-      const { ctx, width: w, height: h } = this;
-      const sy = h / designHeight;
-      const start = scene === "cover" ? 592 : 825;
-      const sheet = bitmap(scene + "-paper-" + theme + ".webp");
-      if (!sheet) {
-        const ramp = ctx.createLinearGradient(0, sy * start, 0, sy * (start + 155));
-        ramp.addColorStop(0, "transparent");
-        ramp.addColorStop(1, theme === "light" ? "#f2f4f4" : "#020404");
-        ctx.fillStyle = ramp;
-        ctx.fillRect(0, start * sy, w, h - start * sy);
-        return;
-      }
-      const tileW = Math.min(w, Math.max(w * .39, 650 * sy));
-      const middle = (w - tileW) / 2;
-      const count = Math.ceil(w / tileW / 2);
-      for (let i = -count; i <= count; i++) {
-        const x = middle + i * tileW;
-        if (x >= w || x + tileW <= 0) continue;
-        ctx.save();
-        ctx.translate(x + (i % 2 ? tileW : 0), start * sy);
-        if (i % 2) ctx.scale(-1, 1);
-        ctx.drawImage(sheet, 0, 0, tileW + .4, sheet.height * sy + .4);
-        ctx.restore();
-      }
-      if (scene === "ash") {
-        ctx.fillStyle = theme === "light" ? "#f2f4f4" : "#020404";
-        ctx.fillRect(0, (start + sheet.height) * sy, w, h);
-      }
+    resetBlend() {
+      this.lastTheme = null;
+      for (const surface of Object.values(this.surfaces)) surface.cancelBlend();
     }
 
-    draw(scene, theme, time, phase, sweep = 0) {
+    draw(scene, theme, time, phase, sweep = 0, allowBlend = false) {
       if (this.width <= 0 || this.height <= 0) return;
+      const surface = this.surfaces[theme];
+      if (this.lastTheme && this.lastTheme !== theme) {
+        if (allowBlend) surface.blendFrom(this.surfaces[this.lastTheme], time);
+        else this.resetBlend();
+      }
+      surface.updateBlend(time);
+      this.lastTheme = theme;
       this.pan.x += (this.target.x - this.pan.x) * .1;
       this.pan.y += (this.target.y - this.pan.y) * .1;
+      this.surfaces[theme].clearForeground();
       this.optics(scene, theme, phase);
       this.stars(scene, theme, time, phase);
       if (scene === "cover") this.strips(theme, phase, sweep);
-      this.paper(scene, theme);
     }
   }
 
