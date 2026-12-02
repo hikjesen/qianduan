@@ -4,6 +4,8 @@
 
 本页对应清晰化分支 `feat/visual-clarity`，基于 `main` 的 `2c644f4`。封面及 ASH 的明暗光场均采用原片宽度，装饰指纹与 ∞ 重新绘制。想看差别，可按原尺寸查看波峰、日志、条码和图标的局部截图。[清晰化前后无损对照](docs/clarity-comparison.png)
 
+黑白切换使用连续扫屏和可反向的短叠化。墨层只更新边界扫过的物理像素。第三种天空配色「暮霞 / DUSK」已有独立设计稿，包含两页的实际构图与色板。[暮霞方案与样张](docs/pink-sky.md)
+
 ![同一次浏览器渲染中的两个场景，左侧为封面，右侧为 ASH](docs/preview.webp)
 
 左侧封面和右侧 ASH 同时从第 0 秒播放。动图为 1164 × 1128，每个场景占 576 像素宽。[原片与当前分支的逐帧对照](docs/reference-comparison.webp) · [前一轮浅色调色记录](docs/daylight-comparison.webp)
