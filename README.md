@@ -4,11 +4,13 @@
 
 本页对应清晰化分支 `feat/visual-clarity`，基于 `main` 的 `2c644f4`。封面及 ASH 的明暗光场均采用原片宽度，装饰指纹与 ∞ 重新绘制。想看差别，可按原尺寸查看波峰、日志、条码和图标的局部截图。[清晰化前后无损对照](docs/clarity-comparison.png)
 
-黑白切换使用连续扫屏和可反向的短叠化。三倍屏模拟中，封面的切换平均帧率从 36.2 提升到 59.6 FPS。第三种配色「暮霞 / DUSK」的设计稿使用粉色天空与香槟金故障印版，含两页样张、色板和可复用的金版素材。[帧率与连切压力实测](docs/motion-performance.md) · [暮霞方案与样张](docs/pink-sky.md)
+黑白切换使用连续扫屏和可反向的短叠化。三倍屏模拟中，封面的切换平均帧率从 36.2 提升到 59.6 FPS。[帧率与连切压力实测](docs/motion-performance.md)
+
+「暮霞 / DUSK」提供独立的互动入口。粉色波峰从炭黑印版的撕边掠过，右侧以银白日志、石墨暗纹和渐隐网点收尾。打开 `dusk.html` 可切换 Dark / Dusk，点击指纹可查看完整的 ASH 天空。[打开暮霞](dusk.html) · [两页样张与色板](docs/pink-sky.md)
 
 [![打开 60 FPS 亮暗切换实录，左为封面，右为 ASH](docs/motion-poster.webp)](docs/motion-60fps.mp4)
 
-最新 MP4 为 1164 × 1128、60 FPS。前半段按参考片自动转暗，后半段演示手动切换和快速反向。每个场景占 576 像素宽。[播放 60 FPS 实录](docs/motion-60fps.mp4) · [清晰化阶段与原片的逐帧对照](docs/reference-comparison.webp) · [前一轮浅色调色记录](docs/daylight-comparison.webp)
+黑白实录为 1164 × 1128、60 FPS。前半段按参考片自动转暗，后半段演示手动切换和快速反向。每个场景占 576 像素宽。[播放 60 FPS 实录](docs/motion-60fps.mp4) · [清晰化阶段与原片的逐帧对照](docs/reference-comparison.webp) · [前一轮浅色调色记录](docs/daylight-comparison.webp)
 
 ## 打开与操作
 

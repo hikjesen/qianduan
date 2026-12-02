@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>暮霞 / DUSK</title>
+<script>
+  const preview = new URL("index.html", location.href);
+  preview.search = location.search;
+  preview.searchParams.set("study", "dusk");
+  preview.hash = location.hash || "#cover";
+  location.replace(preview.href);
+</script>
+<a href="index.html?study=dusk#cover">打开暮霞动态试色</a>
+</html>

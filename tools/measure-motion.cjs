@@ -7,6 +7,7 @@ const { parseArgs } = require("node:util");
 
 const { values } = parseArgs({ options: {
   root: { type: "string", default: path.resolve(__dirname, "..") },
+  dusk: { type: "boolean", default: false },
   output: { type: "string" }, repeats: { type: "string", default: "3" },
   cpu: { type: "string", default: "1" }, device: { type: "string", default: "both" },
   interval: { type: "string", default: "1330" }, switches: { type: "string", default: "4" },
@@ -32,7 +33,7 @@ async function sample(browser, device, scene) {
       const session = await page.context().newCDPSession(page);
       await session.send("Emulation.setCPUThrottlingRate", { rate: +values.cpu });
     }
-    const url = pathToFileURL(path.resolve(values.root, "index.html")).href;
+    const url = pathToFileURL(path.resolve(values.root, values.dusk ? "dusk.html" : "index.html")).href;
     await page.goto(url + "?theme=light#" + scene, { waitUntil: "load" });
     await page.waitForFunction(() => document.documentElement.dataset.ready === "true" && document.querySelector("#field").dataset.quality === "native");
     return await page.evaluate(async ({scene, interval, switches}) => {
@@ -92,7 +93,7 @@ async function sample(browser, device, scene) {
         console.log(device, scene, JSON.stringify(row));
       }
     }
-    if (values.output) await fs.writeFile(values.output, JSON.stringify({ chromium: browser.version(), cpu: +values.cpu,
+    if (values.output) await fs.writeFile(values.output, JSON.stringify({ chromium: browser.version(), dusk: values.dusk, cpu: +values.cpu,
       interval:+values.interval, switches:+values.switches, repeats, results }, null, 2) + "\n");
   } finally { await browser.close(); }
 })().catch(e => { console.error(e); process.exitCode = 1; });

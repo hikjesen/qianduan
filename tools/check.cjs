@@ -14,7 +14,7 @@ async function main() {
   const server = http.createServer(async (request, response) => {
     const url = new URL(request.url, "http://localhost");
     const file = url.pathname === "/" ? "/index.html" : url.pathname;
-    if (!/^\/(index\.html|style\.css|field\.js|surface\.js|app\.js|assets\/(?:fields\/)?[\w-]+\.(js|webp|png))$/.test(file)) {
+    if (!/^\/((?:index|dusk)\.html|style\.css|field\.js|surface\.js|app\.js|assets\/(?:dusk\/)?(?:fields\/)?[\w-]+\.(js|webp|png))$/.test(file)) {
       response.writeHead(404).end();
       return;
     }
@@ -30,6 +30,8 @@ async function main() {
     browser = await chromium.launch({ headless: true, executablePath: process.env.CHROMIUM_EXECUTABLE || undefined });
     const page = await browser.newPage({ viewport: { width: 576, height: 1280 }, deviceScaleFactor: 1 });
     const errors = [];
+    let pinkRequests = 0;
+    page.on("request", req => { if (req.url().includes("/assets/dusk/")) pinkRequests++; });
     page.on("pageerror", error => errors.push(error.message));
     page.on("console", entry => { if (entry.type() === "error") errors.push(entry.text()); });
     page.on("requestfailed", request => errors.push(request.url() + " " + request.failure().errorText));
@@ -242,6 +244,46 @@ async function main() {
     assert.equal(await switching.locator(".exposure-veil:not([hidden])").count(), 0);
     await switching.close();
     console.log("PASS continuous tear, moving outgoing optics, rapid reversal, paused dissolve and reduced motion");
+
+    assert.equal(pinkRequests, 0, "The standard page should only load its own materials");
+    const study = await browser.newPage({ viewport:{width:390,height:844}, reducedMotion:"reduce" });
+    const failures = [];
+    study.on("pageerror", error => failures.push(error.message));
+    study.on("response", response => { if (response.status() >= 400) failures.push(response.url()); });
+    for (const entry of [base + "dusk.html", pathToFileURL(path.join(root, "dusk.html")).href]) {
+      await study.goto(entry+"?t=7.1#cover");
+      await study.waitForFunction(() => document.documentElement.dataset.ready === "true" &&
+        document.documentElement.dataset.assets === "ready" && document.documentElement.dataset.study === "dusk" &&
+        document.querySelector("#field").dataset.quality === "native");
+      if (entry.startsWith(base)) {
+        const ink = await study.locator("#field").evaluate(canvas => {
+          const x = Math.floor(canvas.width * .83), y = Math.floor(canvas.height * .2);
+          const {data} = canvas.getContext("2d").getImageData(x, y, 32, 32);
+          let charcoal = 0;
+          const tones = new Set();
+          for (let i = 0; i < data.length; i += 4) {
+            const hi = Math.max(data[i], data[i+1], data[i+2]);
+            const lo = Math.min(data[i], data[i+1], data[i+2]);
+            if (data[i+3] === 255 && hi < 48 && hi - lo < 8) charcoal++;
+            tones.add(hi);
+          }
+          return { coverage: charcoal / (32 * 32), tones: tones.size };
+        });
+        assert.ok(ink.coverage > .90 && ink.tones > 5, "The printed panel should have textured charcoal ink");
+      }
+      assert.equal(await study.getByRole("button", {name:"Dusk",exact:true}).getAttribute("aria-pressed"), "true");
+      await study.getByRole("button",{name:"Dark",exact:true}).click();
+      await study.getByRole("link",{name:"Enter ASH"}).click();
+      await study.waitForFunction(() => document.documentElement.dataset.scene === "ash" && document.documentElement.dataset.ready === "true");
+      assert.equal(await study.getByRole("button", {name:"Dark",exact:true}).getAttribute("aria-pressed"), "true");
+      await study.getByRole("button", {name:"Dusk",exact:true}).click();
+      await study.locator("#seek").focus();
+      await study.keyboard.press("End");
+      assert.equal(await study.getByRole("button", {name:"Dusk",exact:true}).getAttribute("aria-pressed"), "true");
+    }
+    assert.deepEqual(failures, []);
+    await study.close();
+    console.log("PASS isolated Dusk entry, offline assets, exposure selection, navigation and seek");
   } finally {
     if (browser) await browser.close();
     await new Promise(resolve => server.close(resolve));
