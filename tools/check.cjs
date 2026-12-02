@@ -14,7 +14,7 @@ async function main() {
   const server = http.createServer(async (request, response) => {
     const url = new URL(request.url, "http://localhost");
     const file = url.pathname === "/" ? "/index.html" : url.pathname;
-    if (!/^\/(index\.html|style\.css|field\.js|app\.js|assets\/(?:fields\/)?[\w-]+\.(js|webp|png))$/.test(file)) {
+    if (!/^\/(index\.html|style\.css|field\.js|surface\.js|app\.js|assets\/(?:fields\/)?[\w-]+\.(js|webp|png))$/.test(file)) {
       response.writeHead(404).end();
       return;
     }
@@ -34,7 +34,7 @@ async function main() {
     page.on("console", entry => { if (entry.type() === "error") errors.push(entry.text()); });
     page.on("requestfailed", request => errors.push(request.url() + " " + request.failure().errorText));
     const html = page.locator("html");
-    const pixels = () => page.locator("canvas").evaluate(c => c.toDataURL());
+    const pixels = async () => (await page.locator("#stage").screenshot()).toString("base64");
     const ready = async (scene) => {
       await page.waitForFunction(s => {
         const d = document.documentElement.dataset;
@@ -58,7 +58,7 @@ async function main() {
         assert.equal(await html.getAttribute("data-playing"), "false");
         assert.equal(await html.getAttribute("data-theme"), t < (scene === "cover" ? 137 / 30 : 130 / 30) ? "light" : "dark");
         if (scene === "cover" && t === 3) {
-          const clearSwitch = await page.locator("canvas").evaluate(canvas => {
+          const clearSwitch = await page.locator("#field").evaluate(canvas => {
             // Behind the HTML switch, an isolated star is fine. A horizontal
             // run of dark ink here would strike through the lettering.
             const { data, width } = canvas.getContext("2d").getImageData(28, 15, 146, 30);
@@ -66,7 +66,7 @@ async function main() {
             for (let pixel = 0; pixel < data.length / 4; pixel++) {
               if (pixel % width === 0) run = 0;
               const offset = 4 * pixel;
-              run = Math.max(data[offset], data[offset + 1], data[offset + 2]) < 100 ? run + 1 : 0;
+              run = data[offset + 3] > 160 && Math.max(data[offset], data[offset + 1], data[offset + 2]) < 100 ? run + 1 : 0;
               if (run >= 12) return false;
             }
             return true;
@@ -188,12 +188,12 @@ async function main() {
     await streaming.route("**/fields/ash-light-04.webp", async route => { await gate; await route.continue(); });
     await seek(2.55);
     await quality("preview");
-    const fallback = await streaming.locator("#field").evaluate(c => c.toDataURL());
+    const fallback = await streaming.locator("#stage").screenshot();
     release();
     await quality("native");
     assert.equal(await streaming.locator("html").getAttribute("data-playing"), "false");
     assert.equal(Number(await streaming.locator("#seek").inputValue()), 2.55);
-    assert.ok(await streaming.locator("#field").evaluate((c, old) => c.toDataURL() !== old, fallback));
+    assert.ok(!(await streaming.locator("#stage").screenshot()).equals(fallback));
     await streaming.route("**/fields/ash-light-06.webp", route => route.fulfill({status: 404, body: ""}));
     const missing = streaming.waitForResponse(r => r.url().endsWith("ash-light-06.webp") && r.status() === 404);
     await seek(3.75);
@@ -203,6 +203,45 @@ async function main() {
     await quality("native");
     await streaming.close();
     console.log("PASS bounded initial native requests, paused refinement, missing page fallback and recovery");
+
+    const switching = await browser.newPage({viewport:{width:390, height:844}});
+    await switching.clock.install({time:new Date("2026-01-01T00:00:00Z")});
+    await switching.clock.pauseAt(new Date("2026-01-01T00:00:01Z"));
+    await switching.goto(base + "?theme=light#cover", {waitUntil:"networkidle"});
+    await switching.evaluate(() => {
+      window.scanTrace = [];
+      const draw = window.OpticalField.prototype.strips;
+      window.OpticalField.prototype.strips = function(theme, phase, width) {
+        window.scanTrace.push([theme, phase, width]);
+        return draw.call(this, theme, phase, width);
+      };
+    });
+    const pressTheme = value => switching.locator(".cover [data-set-theme=" + value + "]").evaluate(b => b.click());
+    await pressTheme("dark");
+    await switching.clock.runFor(160);
+    const trace = await switching.evaluate(() => window.scanTrace.filter(x => x[0] === "light" && x[2] > 0));
+    assert.ok(new Set(trace.map(x => x[2].toFixed(4))).size >= 6, "Scan should advance between reference poses");
+    assert.ok(trace.at(-1)[1] - trace[0][1] > .08, "Outgoing optics should keep moving");
+    await pressTheme("light");
+    await switching.clock.runFor(48);
+    await pressTheme("dark");
+    await switching.clock.runFor(245);
+    assert.equal(await switching.locator("html").getAttribute("data-theme"), "dark");
+    await switching.keyboard.press("Space");
+    const stopped = await switching.locator("#seek").inputValue();
+    const still = await switching.screenshot();
+    await switching.clock.runFor(300);
+    assert.equal(await switching.locator("#seek").inputValue(), stopped);
+    assert.ok((await switching.screenshot()).equals(still), "Pause must freeze a live theme blend");
+    await switching.keyboard.press("Space");
+    await switching.clock.runFor(1100);
+    await switching.emulateMedia({reducedMotion:"reduce"});
+    await pressTheme("light");
+    await switching.clock.runFor(32);
+    assert.equal(await switching.locator("html").getAttribute("data-theme"), "light");
+    assert.equal(await switching.locator(".exposure-veil:not([hidden])").count(), 0);
+    await switching.close();
+    console.log("PASS continuous tear, moving outgoing optics, rapid reversal, paused dissolve and reduced motion");
   } finally {
     if (browser) await browser.close();
     await new Promise(resolve => server.close(resolve));

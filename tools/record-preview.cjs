@@ -1,4 +1,4 @@
-/* Record the real browser timelines side by side. Requires Playwright and FFmpeg. */
+/* Record browser timelines as WebP or high-frame-rate MP4. */
 const { spawn } = require("node:child_process");
 const { once } = require("node:events");
 const fs = require("node:fs/promises");
@@ -9,24 +9,29 @@ const { chromium } = require("playwright-core");
 
 async function main() {
   const root = path.resolve(__dirname, "..");
-  const { positionals, values } = parseArgs({ allowPositionals: true, options: { "compare-light": { type: "string" } } });
+  const { positionals, values } = parseArgs({ allowPositionals: true, options: {
+    "compare-light": { type: "string" }, fps:{type:"string"},
+  } });
   const baseline = values["compare-light"];
   const filename = baseline ? "daylight-comparison.webp" : "preview.webp";
   const output = path.resolve(positionals[0] || path.join(root, "docs", filename));
+  const mp4 = path.extname(output).toLowerCase() === ".mp4";
+  const fps = Number(values.fps || (mp4 ? 60 : 15));
+  if (![15, 30, 60].includes(fps)) throw Error("Use 15, 30 or 60 fps");
   const entry = pathToFileURL(path.join(root, "index.html")).href;
-  let passes = [{ left: entry + "#cover", right: entry + "#ash", frames: 144 }];
+  let passes = [{ left: entry + "#cover", right: entry + "#ash", frames: Math.round(9.6 * fps) }];
   if (baseline) {
     const before = path.resolve(baseline, "index.html");
     await fs.access(before);
     passes = ["cover", "ash"].map(scene => ({
       left: pathToFileURL(before).href + "?theme=light#" + scene, right: entry + "?theme=light#" + scene,
-      label: scene === "cover" ? "∞ 封面" : "ASH", frames: 64,
+      label: scene === "cover" ? "∞ 封面" : "ASH", frames: Math.round(64 * fps / 15),
     }));
   }
   await fs.mkdir(path.dirname(output), { recursive: true });
   const temp = await fs.mkdtemp(path.join(path.dirname(output), ".ash-preview-"));
   const wrapper = path.join(temp, "stage.html");
-  const staged = path.join(temp, "render.webp");
+  const staged = path.join(temp, mp4 ? "render.mp4" : "render.webp");
   let browser, encoder;
   try {
     browser = await chromium.launch({ headless: true, executablePath: process.env.CHROMIUM_EXECUTABLE || undefined });
@@ -34,9 +39,11 @@ async function main() {
     const page = await browser.newPage({ viewport: { width: 776, height: baseline ? 784 : 752 }, deviceScaleFactor: 1.5 });
     await page.clock.install({ time: new Date("2026-01-01T00:00:00Z") });
     await page.clock.pauseAt(new Date("2026-01-01T00:00:01Z"));
+    const codec = mp4 ? ["-c:v", "libx264", "-preset", "medium", "-crf", "17", "-movflags", "+faststart"]
+      : ["-c:v", "libwebp_anim", "-quality", "90", "-loop", "0", "-compression_level", "5"];
     encoder = spawn("ffmpeg", ["-hide_banner", "-loglevel", "error", "-y", "-f", "image2pipe",
-      "-framerate", "15", "-i", "pipe:0", "-c:v", "libwebp_anim", "-quality", "90", "-loop", "0",
-      "-compression_level", "5", "-pix_fmt", "yuv420p", staged], { stdio: ["pipe", "ignore", "inherit"] });
+      "-framerate", String(fps), "-i", "pipe:0", ...codec, "-pix_fmt", "yuv420p", staged],
+      { stdio: ["pipe", "ignore", "inherit"] });
     const finished = once(encoder, "close");
     for (const [index, pass] of passes.entries()) {
       const pane = (src, edition) => {
@@ -55,10 +62,10 @@ async function main() {
         if (await frame.locator("html").getAttribute("data-assets") !== "ready") throw Error("Incomplete image assets");
       }
       for (let i = 0; i < pass.frames; i++) {
-        if (i) await page.clock.runFor(Math.round(i * 1000 / 15) - Math.round((i - 1) * 1000 / 15));
-        if ([0, 66, 78, pass.frames - 1].includes(i)) {
+        if (i) await page.clock.runFor(Math.round(i * 1000 / fps) - Math.round((i - 1) * 1000 / fps));
+        if ([0, Math.round(4.4 * fps), Math.round(5.2 * fps), pass.frames - 1].includes(i)) {
           const themes = await Promise.all(frames.map(frame => frame.locator("html").getAttribute("data-theme")));
-          const expected = baseline || i === 0 ? "light/light" : i === 66 ? "light/dark" : "dark/dark";
+          const expected = baseline || i === 0 ? "light/light" : i === Math.round(4.4 * fps) ? "light/dark" : "dark/dark";
           if (themes.join("/") !== expected) throw Error("Theme timing changed at preview frame " + i);
         }
         if (!encoder.stdin.write(await page.screenshot())) await once(encoder.stdin, "drain");

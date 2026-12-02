@@ -9,6 +9,7 @@
   const slider = document.getElementById("seek");
   const fps = document.getElementById("fps");
   const coverSwitch = document.querySelector(".cover-theme");
+  let switchRight = 0;
   const status = document.getElementById("status");
   const themeButtons = [...document.querySelectorAll("[data-set-theme]")];
   const motionButtons = [...document.querySelectorAll('[data-action="motion"]')];
@@ -43,18 +44,35 @@
   function setPlaying(value) {
     playing = value;
     previous = null;
+    if (!value) syncSeek();
     root.dataset.playing = String(value);
     for (const button of motionButtons) button.textContent = value ? "Pause motion" : "Resume motion";
   }
 
-  function sweepAt(relative) {
-    const t = relative + .2;
-    if (t < 0 || t >= 1.18) return 0;
-    // The first exposed scan is closed. Successive held frames reopen it.
-    const holds = [.83, .435, .41, .31, .17, .15, .125, .065];
-    const step = Math.floor(t * 15 + 1e-6);
-    if (step < holds.length) return holds[step];
-    return .054 * Math.max(0, 1 - (t - 8 / 15) / .647) ** 2;
+  function syncSeek() {
+    const value = Math.min(info.end, elapsed);
+    slider.value = value.toFixed(2);
+    slider.setAttribute("aria-valuetext", value.toFixed(1) + " seconds");
+    lastUi = elapsed;
+  }
+
+  function sweepAt(relative, entry = 0) {
+    if (relative < -.2 || relative >= .98) return 0;
+    const peak = -.146;
+    if (relative < peak) {
+      const u = (relative + .2) / (peak + .2);
+      return entry + (.83 - entry) * u * u * (3 - 2 * u);
+    }
+    // Continuous recovery from the closed scan, sampled on each display frame.
+    const t = relative - peak;
+    const tail = Math.min(1, (.98 - relative) / .28);
+    return .83 / (1 + (t / .110) ** 1.8) * tail * tail * (3 - 2 * tail);
+  }
+
+  function manualWidth(s, age) {
+    if (!s.releasing) return sweepAt(age - .2, s.entry);
+    const rest = Math.max(0, 1 - age / .18);
+    return s.entry * rest * rest * (3 - 2 * rest);
   }
 
   function frame(now) {
@@ -66,21 +84,21 @@
     let phase = phaseOf(theme);
     let sweep = 0;
     if (scan) {
-      const offset = (now - scan.start) / 1000 - .2;
-      if (offset < 0) {
+      const age = Math.max(0, elapsed - scan.start);
+      if (!scan.releasing && age < .2) {
         theme = scan.from;
-        phase = scan.phase;
+        phase = scan.phase + age;
       }
-      sweep = sweepAt(offset);
-      if (offset >= .98) scan = null;
+      sweep = manualWidth(scan, age);
+      if (age >= (scan.releasing ? .18 : 1.18)) scan = null;
     } else if (scene === "cover" && !pinned && !reduced.matches) {
       sweep = sweepAt(elapsed - info.switchAt);
     }
     paintTheme(theme);
-    field.draw(scene, theme, elapsed, phase, sweep);
+    field.draw(scene, theme, elapsed, phase, sweep, playing && !reduced.matches && root.dataset.ready === "true");
     if (scene === "cover") {
       if (sweep) {
-        const cut = coverSwitch.offsetLeft + coverSwitch.offsetWidth - field.edge[14];
+        const cut = switchRight - field.edge[14];
         coverSwitch.style.clipPath = "inset(0 " + Math.max(0, cut) + "px 0 0)";
       } else if (coverSwitch.style.clipPath) coverSwitch.style.clipPath = "";
     }
@@ -92,13 +110,9 @@
         sampleStart = now;
       }
     }
-    if (Math.abs(elapsed - lastUi) > .08 || !playing) {
-      const value = Math.min(info.end, elapsed);
-      slider.value = value.toFixed(2);
-      slider.setAttribute("aria-valuetext", value.toFixed(1) + " seconds");
-      lastUi = elapsed;
-    }
-    if (playing || scan) invalidate();
+    if ((elapsed >= info.end && lastUi < info.end) ||
+        Math.abs(Math.min(elapsed, info.end) - Math.min(lastUi, info.end)) > .08) syncSeek();
+    if (playing) invalidate();
   }
 
   function invalidate() {
@@ -115,6 +129,7 @@
   }
 
   function resetTimeline(time = 0, forced = null, run = !reduced.matches) {
+    field.resetBlend();
     elapsed = Math.max(0, Math.min(info.end, time));
     pinned = forced;
     themeOrigin = forced === "dark" && elapsed >= info.switchAt ? info.switchAt : 0;
@@ -137,6 +152,7 @@
     root.dataset.scene = scene;
     document.querySelector(".ash").hidden = scene !== "ash";
     document.querySelector(".cover").hidden = scene !== "cover";
+    if (scene === "cover") switchRight = coverSwitch.offsetLeft + coverSwitch.offsetWidth;
     document.title = scene === "cover" ? "∞ / ASH" : "ASH / Light field";
     slider.max = info.end.toFixed(2);
     closePanels();
@@ -164,11 +180,15 @@
 
   function selectTheme(next) {
     const old = root.dataset.theme;
-    const oldPhase = phaseOf(old);
+    if (playing && scan && !scan.releasing && pinned === next) return;
+    const age = scan ? Math.max(0, elapsed - scan.start) : 0;
+    const entry = scan ? manualWidth(scan, age) : 0;
+    const oldPhase = scan && !scan.releasing && age < .2 ? scan.phase + age : phaseOf(old);
     pinned = next;
     const tear = next !== old && scene === "cover" && playing && !reduced.matches;
     themeOrigin = next === old ? elapsed - oldPhase : elapsed + (tear ? .2 : 0);
-    scan = tear ? { from: old, phase: oldPhase, start: performance.now() } : null;
+    if (tear) scan = { from: old, phase: oldPhase, start: elapsed, entry };
+    else scan = playing && !reduced.matches && entry > 0 ? {releasing:true, start:elapsed, entry} : null;
     if (!tear) paintTheme(next);
     closePanels();
     say(next === "dark" ? "Dark selected" : "Light selected");
@@ -182,7 +202,6 @@
       say("Scene restarted");
     } else {
       setPlaying(!playing);
-      if (!playing) scan = null;
       say(playing ? "Motion resumed" : "Motion paused");
       invalidate();
     }
@@ -225,7 +244,7 @@
       event.preventDefault();
       action("motion");
     } else if (event.key.toLowerCase() === "r") action("replay");
-    else if (event.key.toLowerCase() === "d") selectTheme(root.dataset.theme === "dark" ? "light" : "dark");
+    else if (event.key.toLowerCase() === "d") selectTheme((pinned || root.dataset.theme) === "dark" ? "light" : "dark");
   });
   document.addEventListener("visibilitychange", () => {
     previous = null;
@@ -237,11 +256,15 @@
     } else invalidate();
   });
   reduced.addEventListener("change", () => {
-    if (reduced.matches) { setPlaying(false); scan = null; }
+    if (reduced.matches) { setPlaying(false); scan = null; field.resetBlend(); }
     field.target.x = field.target.y = field.pan.x = field.pan.y = 0;
     invalidate();
   });
-  const resize = () => { field.resize(); invalidate(); };
+  const resize = () => {
+    field.resize();
+    if (scene === "cover") switchRight = coverSwitch.offsetLeft + coverSwitch.offsetWidth;
+    invalidate();
+  };
   new ResizeObserver(resize).observe(stage);
   window.addEventListener("resize", resize);
   window.addEventListener("hashchange", () => openScene());

@@ -56,6 +56,23 @@ a { text-decoration: none; }
 :root[data-frame="video"][data-scene="ash"][data-theme="dark"] .stage { --rim: #111213; }
 #field, .interface, .cover, .ash { position: absolute; inset: 0; width: 100%; height: 100%; }
 #field { display: block; }
+.art-exposures, .material, .optical-pair, .optical-frame, .material-foreground, .paper-print, .star-map {
+  position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none;
+}
+.art-exposures { overflow: hidden; }
+.material-light { background: #c3c4c9; }
+.material-dark { background: #252528; visibility: hidden; }
+:root[data-theme="dark"] .material-dark { visibility: visible; }
+:root[data-theme="dark"] .material-light { visibility: hidden; }
+.optical-frame { display: block; }
+.optical-frame + .optical-frame { opacity: 0; will-change: opacity; }
+.star-map { height: 90%; }
+.ink-surface { position: absolute; left: 0; top: 0; width: 100%; pointer-events: none; }
+.scan-tap { position:absolute; border-radius:50%; background:rgba(232,229,238,.29); pointer-events:none; }
+.paper-tile { position: absolute; }
+.paper-foot { position: absolute; inset: auto 0 0; }
+.exposure-veil { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.exposure-veil:not([hidden]) { will-change: opacity; }
 .interface {
   --u: clamp(.48px, min(.173611cqw, .0886525cqh), 1.55px);
   pointer-events: none;
