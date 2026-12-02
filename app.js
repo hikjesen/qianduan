@@ -3,7 +3,7 @@
 
   const root = document.documentElement;
   const stage = document.getElementById("stage");
-  const field = new window.OpticalField(document.getElementById("field"));
+  const field = new window.OpticalField(document.getElementById("field"), invalidate);
   const settings = new URLSearchParams(location.search);
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
   const slider = document.getElementById("seek");
@@ -144,8 +144,9 @@
     const forced = ["light", "dark"].includes(settings.get("theme")) ? settings.get("theme") : null;
     resetTimeline(Number.isFinite(value) ? value : 0, forced, !reduced.matches && !Number.isFinite(value));
     field.resize();
+    const assets = field.prepare(scene);
     field.draw(scene, themeAtTime(), elapsed, phaseOf(themeAtTime()));
-    const loaded = await field.prepare(scene);
+    const loaded = await assets;
     if (id !== routeId) return;
     ready = true;
     root.dataset.assets = loaded.every(Boolean) ? "ready" : "partial";
@@ -240,7 +241,9 @@
     field.target.x = field.target.y = field.pan.x = field.pan.y = 0;
     invalidate();
   });
-  new ResizeObserver(() => { field.resize(); invalidate(); }).observe(stage);
+  const resize = () => { field.resize(); invalidate(); };
+  new ResizeObserver(resize).observe(stage);
+  window.addEventListener("resize", resize);
   window.addEventListener("hashchange", () => openScene());
   openScene(true);
 })();

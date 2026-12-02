@@ -30,11 +30,12 @@ async function main() {
   let browser, encoder;
   try {
     browser = await chromium.launch({ headless: true, executablePath: process.env.CHROMIUM_EXECUTABLE || undefined });
-    const page = await browser.newPage({ viewport: { width: 536, height: baseline ? 550 : 518 }, deviceScaleFactor: 1 });
+    // Each 384 CSS pixel pane is captured at 1.5x, matching the 576 px source.
+    const page = await browser.newPage({ viewport: { width: 776, height: baseline ? 784 : 752 }, deviceScaleFactor: 1.5 });
     await page.clock.install({ time: new Date("2026-01-01T00:00:00Z") });
     await page.clock.pauseAt(new Date("2026-01-01T00:00:01Z"));
     encoder = spawn("ffmpeg", ["-hide_banner", "-loglevel", "error", "-y", "-f", "image2pipe",
-      "-framerate", "15", "-i", "pipe:0", "-c:v", "libwebp_anim", "-quality", "84", "-loop", "0",
+      "-framerate", "15", "-i", "pipe:0", "-c:v", "libwebp_anim", "-quality", "90", "-loop", "0",
       "-compression_level", "5", "-pix_fmt", "yuv420p", staged], { stdio: ["pipe", "ignore", "inherit"] });
     const finished = once(encoder, "close");
     for (const [index, pass] of passes.entries()) {
@@ -44,7 +45,7 @@ async function main() {
       };
       await fs.writeFile(wrapper, `<!doctype html><meta charset="utf-8">
         <style>body{display:flex;gap:8px;margin:0;background:#090a0a;color:#eff1f3}
-        figure{margin:0}iframe{display:block;border:0;width:264px;height:518px}
+        figure{margin:0}iframe{display:block;border:0;width:384px;height:752px}
         figcaption{box-sizing:border-box;height:32px;padding:0 10px;font:600 13px/32px system-ui,sans-serif}</style>
         ${pane(pass.left, "旧版")}${pane(pass.right, "新版")}`);
       await page.goto(pathToFileURL(wrapper).href + "?pass=" + index, { waitUntil: "networkidle" });

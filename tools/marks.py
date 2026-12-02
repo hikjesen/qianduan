@@ -13,6 +13,8 @@ def save_fingerprint(foreground, alpha, theme, target):
     yy, xx = np.indices((height * SCALE, width * SCALE), dtype=float)
     xx, yy = (xx + .5) / SCALE - .5, (yy + .5) / SCALE - .5
     shape = ndi.binary_fill_holes(alpha > .32)
+    regions, _ = ndi.label(shape)
+    shape = regions == 1 + np.argmax(np.bincount(regions.ravel())[1:])
     distance = ndi.distance_transform_edt(shape) - ndi.distance_transform_edt(~shape)
     border = ndi.map_coordinates(ndi.gaussian_filter(distance, .7), [yy, xx], order=3, mode="nearest")
     silhouette = np.clip(.5 + border / 1.15, 0, 1)
@@ -35,7 +37,11 @@ def save_fingerprint(foreground, alpha, theme, target):
     tone = ndi.map_coordinates(tone, [yy, xx], order=1, mode="nearest")
     ink = np.array([29, 75, 147] if theme == "light" else [67, 112, 211])
     rgb = ink * np.clip(1 + (tone - mid) / 175, .75, 1.22)[:, :, None]
-    opacity = silhouette * (.10 + .89 * ridge)
+    wear = np.ones_like(xx)
+    for px, py, length in [(15.2, 11.8, .8), (30, 18.3, .9), (12.5, 34.7, 1.0),
+                           (26.8, 46.4, .7), (31.7, 37.5, .8), (16, 53.1, .9)]:
+        wear -= .67 * np.exp(-.5 * (((xx - px) / length) ** 2 + ((yy - py) / .45) ** 2))
+    opacity = silhouette * (.10 + .89 * ridge * wear)
     rgba = np.dstack([np.clip(rgb, 0, 255), 255 * opacity]).round().astype("uint8")
     Image.fromarray(rgba).save(target, optimize=True)
 
