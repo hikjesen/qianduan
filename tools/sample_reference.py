@@ -205,15 +205,19 @@ def print_layers(cover_path, ash_path):
         lum_light, lum_dark = [frame.mean(axis=2) for frame in frames]
         if scene == "cover":
             gray = lum_light[:715]
-            edge = edge_profile(frames[0][:715])[:, None]
             x = np.arange(WIDTH)[None, :]
             # The printed dots extend a little beyond the solid scan lines.
             background = ndi.percentile_filter(gray, 78, size=(5, 15))
             dots = np.clip((background - gray - 3) / np.maximum(background, 1), 0, .78)
-            dots *= (x >= edge - 98) & (x <= edge + 2)
-            fringe = Image.new("RGBA", (WIDTH, len(gray)), (11, 12, 14))
-            fringe.putalpha(Image.fromarray(np.uint8(dots * 255)))
-            fringe.save(ASSETS / "ink-fringe.png", optimize=True)
+            for filename, daylight in [("ink-fringe.png", False), ("ink-fringe-light.png", True)]:
+                edge = edge_profile(frames[0][:715], clear_light_marks=daylight)[:, None]
+                alpha = dots * ((x >= edge - 98) & (x <= edge + 2))
+                if daylight:
+                    alpha[12:48, 18:185] = 0
+                    alpha[480:525, 195:232] = 0
+                fringe = Image.new("RGBA", (WIDTH, len(gray)), (11, 12, 14))
+                fringe.putalpha(Image.fromarray(np.uint8(alpha * 255)))
+                fringe.save(ASSETS / filename, optimize=True)
         start, finish = (592, 782) if scene == "cover" else (825, 1026)
         y = np.arange(1128)[:, None]
         left = np.clip((lum_light - 150) / 87, 0, 1)
