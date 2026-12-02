@@ -13,6 +13,7 @@ import numpy as np
 from PIL import Image
 from scipy import ndimage as ndi
 from daylight import develop_daylight
+from marks import save_fingerprint, save_infinity
 
 
 ASSETS = Path(__file__).resolve().parents[1] / "assets"
@@ -188,14 +189,8 @@ def small_marks(light, dark):
     alpha[alpha < 0.038] = 0
     for name, pixels, background in [("light", a, paper), ("dark", b, ink)]:
         foreground = (pixels - (1 - alpha[:, :, None]) * background) / np.maximum(alpha[:, :, None], .001)
-        rgba = np.dstack([np.clip(foreground, 0, 255), alpha * 255]).astype("uint8")
-        Image.fromarray(rgba).save(ASSETS / f"fingerprint-{name}.png", optimize=True)
-
-    gray = dark[863:919, 243:340].mean(axis=2)
-    opacity = np.uint8(np.clip((gray - 12) / 230, 0, 1) * 255)
-    white = Image.new("RGBA", (opacity.shape[1], opacity.shape[0]), "white")
-    white.putalpha(Image.fromarray(opacity))
-    white.save(ASSETS / "infinity.png", optimize=True)
+        save_fingerprint(foreground, alpha, name, ASSETS / f"fingerprint-{name}.png")
+    save_infinity(ASSETS / "infinity.png")
 
 
 def print_layers(cover_path, ash_path):
