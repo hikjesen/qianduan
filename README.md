@@ -6,7 +6,7 @@
 
 黑白切换使用连续扫屏和可反向的短叠化。三倍屏模拟中，封面的切换平均帧率从 36.2 提升到 59.6 FPS。[帧率与连切压力实测](docs/motion-performance.md)
 
-「暮霞 / DUSK」提供独立的互动入口。粉色波峰从炭黑印版的撕边掠过，右侧以银白日志、石墨暗纹和渐隐网点收尾。打开 `dusk.html` 可切换 Dark / Dusk，点击指纹可查看完整的 ASH 天空。[打开暮霞](dusk.html) · [两页样张与色板](docs/pink-sky.md)
+「暮霞 / DUSK」提供独立的互动入口。粉色波峰从炭黑印版的撕边掠过，银白日志映在石墨暗纹上，下缘网点逐渐融入纸面。打开 `dusk.html` 可切换 Dark / Dusk，点击指纹可查看完整的 ASH 天空。[打开暮霞](dusk.html) · [60 FPS 双场景实录](docs/dusk-motion.mp4) · [两页样张与色板](docs/pink-sky.md)
 
 [![打开 60 FPS 亮暗切换实录，左为封面，右为 ASH](docs/motion-poster.webp)](docs/motion-60fps.mp4)
 

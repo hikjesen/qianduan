@@ -1,0 +1,175 @@
+{
+  "revision": "594bfa74d7c88912cf410830cf5746d780384b1e",
+  "normal": {
+    "chromium": "156.0.8078.4",
+    "dusk": true,
+    "cpu": 1,
+    "interval": 1330,
+    "switches": 4,
+    "repeats": 3,
+    "results": {
+      "phone-cover": {
+        "switching": {
+          "rafMs": {
+            "count": 480,
+            "mean": 16.67,
+            "p95": 16.7,
+            "p99": 16.8,
+            "max": 16.8,
+            "over25": 0
+          },
+          "drawMs": {
+            "count": 469,
+            "mean": 0.25,
+            "p95": 0.3,
+            "p99": 1.6,
+            "max": 1.8,
+            "over25": 0
+          }
+        },
+        "steady": {
+          "rafMs": {
+            "count": 607,
+            "mean": 16.67,
+            "p95": 16.7,
+            "p99": 16.8,
+            "max": 16.8,
+            "over25": 0
+          },
+          "drawMs": {
+            "count": 621,
+            "mean": 0.15,
+            "p95": 0.2,
+            "p99": 0.3,
+            "max": 0.4,
+            "over25": 0
+          }
+        }
+      },
+      "phone-ash": {
+        "switching": {
+          "rafMs": {
+            "count": 480,
+            "mean": 16.67,
+            "p95": 16.7,
+            "p99": 16.8,
+            "max": 16.8,
+            "over25": 0
+          },
+          "drawMs": {
+            "count": 468,
+            "mean": 0.14,
+            "p95": 0.2,
+            "p99": 1.8,
+            "max": 4,
+            "over25": 0
+          }
+        },
+        "steady": {
+          "rafMs": {
+            "count": 608,
+            "mean": 16.67,
+            "p95": 16.7,
+            "p99": 16.8,
+            "max": 16.8,
+            "over25": 0
+          },
+          "drawMs": {
+            "count": 623,
+            "mean": 0.09,
+            "p95": 0.2,
+            "p99": 0.2,
+            "max": 0.3,
+            "over25": 0
+          }
+        }
+      }
+    }
+  },
+  "rapid": {
+    "chromium": "156.0.8078.4",
+    "dusk": true,
+    "cpu": 4,
+    "interval": 260,
+    "switches": 16,
+    "repeats": 2,
+    "results": {
+      "phone-cover": {
+        "switching": {
+          "rafMs": {
+            "count": 418,
+            "mean": 22.77,
+            "p95": 33.4,
+            "p99": 83.3,
+            "max": 199.9,
+            "over25": 104
+          },
+          "drawMs": {
+            "count": 418,
+            "mean": 1.18,
+            "p95": 1.7,
+            "p99": 3.6,
+            "max": 8.9,
+            "over25": 0
+          }
+        },
+        "steady": {
+          "rafMs": {
+            "count": 71,
+            "mean": 19.95,
+            "p95": 66.6,
+            "p99": 83.4,
+            "max": 83.4,
+            "over25": 4
+          },
+          "drawMs": {
+            "count": 73,
+            "mean": 0.75,
+            "p95": 1.1,
+            "p99": 1.2,
+            "max": 1.2,
+            "over25": 0
+          }
+        }
+      },
+      "phone-ash": {
+        "switching": {
+          "rafMs": {
+            "count": 461,
+            "mean": 18.8,
+            "p95": 33.3,
+            "p99": 50,
+            "max": 216.7,
+            "over25": 32
+          },
+          "drawMs": {
+            "count": 462,
+            "mean": 0.5,
+            "p95": 0.8,
+            "p99": 2.9,
+            "max": 12.8,
+            "over25": 0
+          }
+        },
+        "steady": {
+          "rafMs": {
+            "count": 75,
+            "mean": 21.56,
+            "p95": 100,
+            "p99": 116.8,
+            "max": 116.8,
+            "over25": 4
+          },
+          "drawMs": {
+            "count": 76,
+            "mean": 0.4,
+            "p95": 0.6,
+            "p99": 0.8,
+            "max": 0.8,
+            "over25": 0
+          }
+        }
+      }
+    }
+  }
+}
