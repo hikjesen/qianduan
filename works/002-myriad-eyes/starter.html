@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="data:,">
+<title>山谷 · 独立制版示例</title>
+<style>
+  body { margin:0; height:100dvh; display:grid; place-items:center; background:#ebecf1 }
+  canvas { display:block; width:min(100vw,56.25dvh); aspect-ratio:9/16; cursor:pointer }
+</style>
+<canvas width="720" height="1280" tabindex="0" role="button" aria-label="山谷。点击或按空格播放和暂停"></canvas>
+<script src="press.js"></script>
+<script src="landscape.js"></script>
+<script>
+  // 只需本文件与上面两个脚本。替换 gray 即可使用自己的 720 × 1280 灰度图。
+  const canvas = document.querySelector('canvas');
+  const printer = Press.printer(canvas);
+  printer.tint('#153679', '#ffffff');
+  const gray = NewPrint.mountains();
+  const plate = Press.screen(gray, 0, 1);
+  const bits = new Uint8Array(Press.bytes);
+  const layers = 1 | 2 | 4 | 8; // 排线、眼核、环行符号、眼群
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)');
+  let playing = !reduce.matches, clock = performance.now(), last = -1, id;
+  function draw(now) {
+    const frame = Math.floor(Math.max(0, now-clock)/20) % 100;
+    if (frame !== last) {
+      NewPrint.draw(bits, plate, frame, layers, 360, 384);
+      printer.print(bits);
+      last = frame;
+    }
+    if (playing) id = requestAnimationFrame(draw);
+  }
+  function toggle() {
+    playing = !playing;
+    if (playing) {
+      clock = performance.now() - last*20;
+      id = requestAnimationFrame(draw);
+    } else cancelAnimationFrame(id);
+  }
+  canvas.onclick = toggle;
+  canvas.onkeydown = e => {
+    if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); toggle(); }
+  };
+  reduce.onchange = () => { if (reduce.matches && playing) toggle(); };
+  new ResizeObserver(printer.present).observe(canvas);
+  draw(clock);
+</script>
+</html>

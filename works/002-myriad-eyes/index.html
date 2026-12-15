@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#f5f4ef">
+  <title>万目 · Myriad Eyes — HIko 版画室</title>
+  <link rel="icon" href="assets/mark.svg">
+  <link rel="stylesheet" href="style.css">
+  <script defer src="press.js"></script>
+  <script defer src="landscape.js"></script>
+  <script defer src="assets/plates.js"></script>
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="book" viewBox="0 0 24 24"><path d="M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14"/></symbol>
+    <symbol id="expand" viewBox="0 0 24 24"><path d="M3 9V3h6m6 0h6v6M3 15v6h6m6 0h6v-6"/></symbol>
+    <symbol id="shrink" viewBox="0 0 24 24"><path d="M9 3v6H3m12-6v6h6M3 15h6v6m6 0v-6h6"/></symbol>
+    <symbol id="reset-icon" viewBox="0 0 24 24"><path d="M3 4v6h6M3 10a9 9 0 1 1 2 8"/></symbol>
+    <symbol id="open" viewBox="0 0 24 24"><path d="M1 12Q12-3 23 12Q12 27 1 12Z"/><circle cx="12" cy="12" r="3.3"/></symbol>
+    <symbol id="shut" viewBox="0 0 24 24"><path d="M2 10q10 13 20 0M4 13l-2 3m7 0-1 4m7-4 1 4m4-7 2 3"/></symbol>
+    <symbol id="save" viewBox="0 0 24 24"><path d="M12 2v14m-5-5 5 5 5-5M3 15v6h18v-6"/></symbol>
+    <symbol id="pause" viewBox="0 0 24 24"><path d="M5 3h5v18H5zm9 0h5v18h-5z" fill="currentColor" stroke="none"/></symbol>
+    <symbol id="play" viewBox="0 0 24 24"><path d="M5 3l16 9-16 9Z" stroke="none" fill="currentColor"/></symbol>
+    <symbol id="next" viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7"/></symbol>
+    <symbol id="back" viewBox="0 0 24 24"><path d="M20 12H4m7 7-7-7 7-7"/></symbol>
+    <symbol id="adjust" viewBox="0 0 24 24"><path d="M2 7h5m4 0h11M2 17h11m4 0h5"/><circle cx="9" cy="7" r="2.5"/><circle cx="15" cy="17" r="2.5"/></symbol>
+    <symbol id="create" viewBox="0 0 24 24"><path d="m12 2-10 5 10 5 10-5ZM2 12l10 5 10-5M2 17l10 5 10-5"/></symbol>
+    <symbol id="close" viewBox="0 0 24 24"><path d="m5 5 14 14M19 5 5 19"/></symbol>
+    <symbol id="add" viewBox="0 0 24 24"><path d="M12 3v18M3 12h18"/></symbol>
+  </svg>
+
+  <header class="top">
+    <div class="brand"><img src="assets/mark.svg" alt=""><strong>HIko</strong><span class="wide">版画室</span><span class="small" id="mobile-name">万目</span></div>
+    <nav aria-label="作品操作">
+      <button class="small" data-save aria-label="保存画面为 PNG" title="保存画面"><svg><use href="#save"/></svg></button>
+      <a href="notes.html" target="_blank" rel="noopener" aria-label="创作手记" title="创作手记"><svg><use href="#book"/></svg><span class="wide">创作手记</span></a>
+      <button id="focus" title="沉浸观看 (F)" aria-label="沉浸观看"><svg><use href="#expand"/></svg><span class="wide">沉浸观看</span></button>
+    </nav>
+  </header>
+
+  <main>
+    <section class="caption wide">
+      <div class="edition"><span></span><i>Plate</i> 002<span></span></div>
+      <svg class="emblem" aria-hidden="true" viewBox="-120 -83 240 166" fill="none" stroke="currentColor">
+        <g stroke-width=".65"><path d="M-118 0H118M0-82V82M-94-26 94 26M-94 26 94-26" stroke-dasharray="1.5 3"/>
+          <ellipse rx="91" ry="39" transform="rotate(-16)"/><ellipse rx="91" ry="39" transform="rotate(16)"/>
+          <circle r="64" stroke-dasharray="1 3"/><circle r="70"/>
+        </g>
+        <g id="lathe" stroke-width=".65"></g>
+        <path stroke-width="1" d="M-103 0H103M0-80V80"/>
+        <g fill="currentColor" stroke="none">
+          <path d="M-110-6q0 6 6 6-6 0-6 6 0-6-6-6 6 0 6-6m220 0q0 6 6 6-6 0-6 6 0-6-6-6 6 0 6-6"/>
+          <circle cx="-86" cy="-25" r="2.8"/><circle cx="86" cy="25" r="2.8"/>
+          <circle cy="-70" r="2.5"/><circle cy="70" r="2.5"/>
+        </g>
+        <path class="paper" stroke-width="1.3" d="M-38 0Q0-34 38 0Q0 34-38 0Z"/>
+        <circle r="16.8"/><circle r="12" stroke-width="6" stroke-dasharray=".75 1.1"/>
+        <circle r="7.5" fill="currentColor"/><circle r="2" cx="2" cy="-3" class="paper" stroke="none"/>
+      </svg>
+      <h1 class="original"><img src="assets/wordmark.svg" alt="万目"></h1>
+      <h1 class="custom">试印</h1>
+      <div class="subtitle original" lang="en">Myriad Eyes</div>
+      <div class="subtitle custom" lang="en">Artist’s Proof</div>
+      <p class="original">以线为影，以眼为潮。<br>一双手，托住万千目光。</p>
+      <p class="custom">拖动画面，移动眼核。<br>换一张图，试试不同的光影。</p>
+    </section>
+
+    <figure class="art" id="art">
+      <i></i><i></i><i></i><i></i>
+      <canvas id="print" width="720" height="1280" tabindex="0" aria-label="万目，黑白动态版画。点击暂停，左右拖动逐帧查看。"></canvas>
+      <noscript><img src="assets/proof.png" alt="万目版画首帧"></noscript>
+    </figure>
+
+    <div class="shade" hidden></div>
+    <aside id="panel" aria-label="制版工具">
+      <div class="panel-top small"><b>制版工具</b><button id="done" aria-label="收起工具"><svg><use href="#close"/></svg></button></div>
+      <div class="custom importer">
+        <input type="file" id="photo" hidden accept="image/png,image/jpeg,image/webp,image/avif,image/bmp">
+        <button id="choose"><svg><use href="#add"/></svg>选择本地图片</button>
+        <div class="adjustment">
+          <label for="light">明暗</label><input id="light" type="range" min="-50" max="50" value="0"><output for="light">0</output>
+        </div>
+        <button id="pitch" aria-label="切换线宽">线宽 <b>1 px</b></button>
+        <button id="sample">恢复山景</button>
+        <p class="small">收起工具后，可在画面上拖动眼核。</p>
+      </div>
+      <div class="panel-heading"><h2>图层</h2><button id="reset" title="恢复图层与墨色"><svg><use href="#reset-icon"/></svg>重置</button></div>
+      <div class="layers">
+        <button data-layer="1" aria-pressed="true">
+          <svg class="block" viewBox="0 0 42 32" aria-hidden="true">
+            <path d="M2 29V11m2-1v19m2 0V9m2-2v22m2 0V5m2-1v25m2 0V3m2 0v26m2 0V4m2 2v23m3 0V8m3 2v19m4 0V13m4 1v15m5 0V12"/>
+          </svg><span class="original">人物排线</span><span class="custom">底图排线</span>
+        </button>
+        <button data-layer="2" aria-pressed="true">
+          <svg class="block" id="rosette" viewBox="-21 -16 42 32" aria-hidden="true"></svg>眼核线团
+        </button>
+        <button data-layer="4" aria-pressed="true">
+          <svg class="block" viewBox="0 0 42 32" aria-hidden="true">
+            <g id="fold"><path d="M4 6 18 13 12 14 7 22 6 13ZM4 6 12 14 6 13M6 13 18 13M7 22 9 14"/></g>
+            <use href="#fold" transform="translate(20 -2) scale(.66) rotate(18 10 10)"/>
+            <use href="#fold" transform="translate(15 16) scale(.55) rotate(-15 10 10)"/>
+            <use href="#fold" transform="translate(29 13) scale(.46) rotate(14 10 10)"/>
+          </svg>环行符号
+        </button>
+        <button data-layer="8" aria-pressed="true">
+          <svg class="block" viewBox="0 0 42 32" aria-hidden="true">
+            <g id="iris"><path d="M2 13Q12-1 22 13Q12 27 2 13Z"/><circle cx="12" cy="13" r="6.5"/><circle cx="12" cy="13" r="2.5" fill="currentColor"/></g>
+            <use href="#iris" transform="translate(22 -1) scale(.76)"/><use href="#iris" transform="translate(17 14) scale(.81)"/>
+          </svg>眨眼群像
+        </button>
+      </div>
+      <div class="palette">
+        <h2>墨色</h2>
+        <div class="inks" aria-label="选择墨色">
+          <button data-ink="#000000" aria-label="玄黑" title="玄黑" aria-pressed="true"></button>
+          <button data-ink="#153679" aria-label="靛青" title="靛青" aria-pressed="false"></button>
+          <button data-ink="#b23420" aria-label="朱砂" title="朱砂" aria-pressed="false"></button>
+          <button data-ink="#ffffff" data-paper="#111111" aria-label="反白" title="反白" aria-pressed="false"></button>
+        </div>
+      </div>
+      <button id="mode" class="primary"><svg><use href="#create"/></svg><span class="original">自己制版</span><span class="custom">返回万目</span><svg><use href="#next"/></svg></button>
+    </aside>
+  </main>
+
+  <footer>
+    <div class="spec wide"><span class="test-strip" aria-hidden="true"></span><span>720 × 1280</span><span>50 FPS</span></div>
+    <div class="player">
+      <button id="toggle" aria-label="暂停" title="暂停 (空格)"><svg><use href="#pause"/></svg></button>
+      <input type="range" id="scrub" min="0" max="99" value="0" aria-label="选择帧">
+      <span class="counter"><b id="frame">001</b><span> / 100</span></span>
+      <button id="speed" title="切换播放速度">1×</button>
+      <button id="tools" class="small" aria-label="打开制版工具" aria-controls="panel" aria-expanded="false"><svg><use href="#adjust"/></svg></button>
+    </div>
+    <div class="end wide"><button data-save><svg><use href="#save"/></svg>保存画面 <span>PNG</span></button></div>
+  </footer>
+  <button id="exit" hidden aria-label="退出沉浸观看" title="退出沉浸观看 (Esc)"><svg><use href="#shrink"/></svg></button>
+  <div id="status" role="status"></div>
+</body>
+</html>

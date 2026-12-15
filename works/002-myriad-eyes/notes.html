@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>万目 · 创作手记 — HIko 版画室</title>
+  <link rel="icon" href="assets/mark.svg">
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="notes.css">
+</head>
+<body class="notes">
+  <header>
+    <a class="brand" href="index.html"><img src="assets/mark.svg" alt=""><strong>HIko</strong><span>版画室</span></a>
+    <a href="index.html">返回万目 <span aria-hidden="true">↗</span></a>
+  </header>
+  <article>
+    <section class="intro">
+      <figure>
+        <img id="sheet" src="assets/figure.webp" alt="人物手托线团的合印画面" width="360" height="640">
+        <figcaption id="compare">
+          <button aria-pressed="true" data-image="figure">合印</button>
+          <button aria-pressed="false" data-image="still">底版</button>
+          <button aria-pressed="false" data-image="movement">运动分布</button>
+        </figcaption>
+      </figure>
+      <div>
+        <div class="folio"><i>Plate</i> 002 <span></span> 创作手记</div>
+        <h1>万目</h1>
+        <p class="lead">手托住的那团黑，是整张画里最忙的地方。试着只看指尖，那里安静得出奇。</p>
+        <p>把两秒钟的画面逐帧叠起来，手指一直停在原处。几串折线符号从指缝旁经过，绕上肩头，又从衣摆滑出去。目光会跟着它们，在静止的手和不断改变的线团之间来回走。</p>
+        <p>切到「运动分布」，越亮的地方，黑白翻转越频繁。白色的运动轨迹把一只黑色的手留了出来。下次设计动效，可以先画出这样一块需要保护的空白。</p>
+        <p class="meta" id="legend">合印　·　第 1 帧，四层同时可见。</p>
+      </div>
+    </section>
+
+    <section>
+      <div class="folio"><i>01</i><span></span> 排线</div>
+      <h2>只用一支黑笔，画出五档灰</h2>
+      <p>把衣服和背景放大，同样粗的竖线隔着不同的距离。以八列为一组，从左往右数，先画第 0 列，再画第 4 列，然后补上第 2、6 列。每一步都在上一步的空隙里落笔，旧线始终留在原地。</p>
+      <div class="matrix">
+        <div>
+          <div class="cell" aria-hidden="true"></div>
+          <div class="indices" aria-hidden="true">01234567</div>
+        </div>
+        <div class="tile" aria-label="重复后的实际线纹"></div>
+        <div id="tone"></div>
+        <label for="level">每组落墨</label><input id="level" type="range" min="0" max="4" value="3"><output for="level"></output>
+      </div>
+      <p>拖动滑块，依次看八列的放大图、重复排线和远看时的平均灰色。底版最暗也只画满一半。余下的黑留给眼核和前景符号，这样两层相遇时，画面还有地方能继续加深。</p>
+      <p class="tip">换图练习　挑一张有明显侧光的照片，先只开底图。把线宽调到 2 px 检查材质，再回到 1 px 看剪影。若脸和背景连成一片，调明暗，让鼻梁或手指先露出来。</p>
+    </section>
+
+    <section>
+      <div class="folio"><i>02</i><span></span> 节奏</div>
+      <h2>眼睛能追上的速度</h2>
+      <p>这段录屏有 100 帧，每帧相隔 20 毫秒。以灰度 128 为界把它转成黑白，<strong>68.32%</strong> 的像素从头到尾保持原色。计入首尾衔接，相邻两帧平均只有 <strong>1.94%</strong> 的像素发生翻转。把画幅按高度切开，差别更明显。</p>
+      <figure class="graph" aria-label="画幅各段的相邻帧平均黑白翻转比例">
+        <div>顶部<span style="--v:21%"></span>0.88%</div>
+        <div>眼核与手指<span style="--v:100%"></span>4.18%</div>
+        <div>衣袖与肩<span style="--v:30.6%"></span>1.28%</div>
+        <div>下摆<span style="--v:11.6%"></span>0.49%</div>
+        <div>底部眼群<span style="--v:26.3%"></span>1.10%</div>
+        <figcaption>按原片纵坐标 0、160、540、900、1100、1280 分段。每一行都按本段面积归一化。</figcaption>
+      </figure>
+      <p>下摆的符号很疏，正好把上方的密线团和下方的眼群分开。这些数字描述这段素材。换项目时，先把标题、导航和按钮所在的区域留静，再找一个值得反复看的动作。</p>
+      <h3>把重复藏在相邻两枚符号之间</h3>
+      <p>试印里的每一串折线共用一条曲线。让每枚符号在两秒内只前进一个间距。到下一轮，后一枚正好接替前一枚。大小和朝向跟着曲线的位置走，路径两端逐渐缩小。下图中朱色标出一枚符号，松开滑块后可用方向键细看。</p>
+      <figure class="path">
+        <svg id="curve" viewBox="0 0 680 144" role="img" aria-label="符号沿弧线移动一个间距">
+          <path id="track" d="M14 79C116-56 225 174 373 93S557 8 666 85" fill="none" stroke="#8e8a82" stroke-dasharray="2 4"/>
+          <g id="trail"></g>
+        </svg>
+        <div><label for="phase">循环相位</label><input type="range" id="phase" min="0" max="100" value="35"><output for="phase"></output></div>
+      </figure>
+      <p class="tip">实现时用位置参数 <code>u = (i + t) / n</code>。其中 <code>i</code> 是序号，<code>n</code> 是符号数量，<code>t</code> 在一轮里从 0 推进到 1。把滑块从最右拉回最左看整队轮廓，颜色标记会换位，黑色的轮廓仍能接上。</p>
+    </section>
+    <section>
+      <div class="folio"><i>03</i><span></span> 换题材</div>
+      <h2>从白衣到山谷</h2>
+      <div class="diptych">
+        <figure><img src="assets/figure.webp" alt="万目的白衣人物"><figcaption>手掌接住眼核，衣褶把视线引向下方。</figcaption></figure>
+        <figure><img src="docs/valley.webp" alt="试印的靛蓝山谷"><figcaption>月轮围住眼核，河流接替衣褶的引导作用。</figcaption></figure>
+      </div>
+      <p>试印这张山景时，我保留了明暗和疏密的关系。山脊用不同间距的竖线分出前后，月面留白，给最黑的线团做衬底。拖动眼核到山脚，会发现细线容易淹没在坡面里。把它移回亮处，就能看清每一圈。</p>
+      <h3>把它用在下一张网页上</h3>
+      <dl>
+        <dt>音乐播放器</dt><dd>用唱片轴心代替瞳孔，沿唱片外缘排列音符。播放时推进一格，暂停时让整队停住。曲名和进度条放到唱片之外。</dd>
+        <dt>摄影作品集</dt><dd>先让照片只显示五档排线。指针靠近时在小范围内逐级撤掉线条，露出原照。触摸屏改用点按，原照和说明留在同一位置。</dd>
+        <dt>阅读首页</dt><dd>把山脊换成书页侧边，线纹只出现在封面。翻页时让页码沿弧线换位，正文区域保持纯色。打开减少动态效果时直接展示下一页。</dd>
+      </dl>
+      <a href="index.html?study" class="try">用自己的图试印 <span>↗</span></a>
+    </section>
+    <section class="colophon">
+      <h3>复现范围</h3>
+      <p>《万目》是本次练习的命名。原始素材为 <code>12151728.mp4</code>。合印画面来自原片的黑白采样，分层依据竖线位置、像素出现次数与区域遮罩估计。被完全遮住的部分只能推断，单层边缘会保留少量邻近笔画。山景、运动公式和控制界面属于这次的延伸设计。</p>
+      <p>可以直接打开<a href="starter.html">独立山景示例</a>，制作细节见<a href="README.md">项目说明</a>。可复用的制版函数在 <a href="press.js">press.js</a>，山景和运动笔画在 <a href="landscape.js">landscape.js</a>。</p>
+    </section>
+  </article>
+  <script src="notes.js"></script>
+</body>
+</html>

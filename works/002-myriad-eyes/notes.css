@@ -1,0 +1,62 @@
+body.notes{overflow:auto;height:auto;font-size:16px}
+.notes header{display:flex;justify-content:space-between;align-items:center;margin:0 var(--margin);padding:22px 0;font-size:14px}
+.notes header .brand{gap:0}
+.notes header .brand span{display:block}
+article{max-width:1040px;margin:auto;padding:0 38px 36px}
+article section{width:min(100%,720px);margin:auto;padding:64px 0;border-top:1px solid var(--rule)}
+article .intro{width:100%;display:grid;grid-template-columns:minmax(270px,360px) 1fr;gap:8%;align-items:center;border:0;padding-top:36px}
+article h1,article h2,article h3,article .lead{font-family:"Songti SC",SimSun,serif}
+article h1{font-size:clamp(62px,7vw,105px);line-height:1.3;width:100%;margin:22px 0}
+article h2{font-size:clamp(28px,4.4vw,42px);margin:22px 0;letter-spacing:0}
+article h3{font-size:24px;margin:36px 0 12px}
+article p,article dd{font-size:16px;line-height:2;color:#34332e;margin:1em 0;letter-spacing:.02em;text-wrap:pretty}
+article strong{color:var(--red)}
+article .lead{font-size:clamp(20px,2.5vw,26px);line-height:1.65;margin:20px 0;color:var(--ink)}
+article img{display:block;width:100%;height:auto}
+article .meta,article figcaption,.colophon p{font-size:13px;color:var(--soft);line-height:1.85;margin:14px 0 0}
+article .meta{border-top:1px solid var(--rule);padding-top:16px}
+.folio{font-size:13px;letter-spacing:.14em;display:flex;align-items:center;gap:10px}
+.folio i{font:italic 20px var(--serif);letter-spacing:0}
+.folio span{width:52px;height:1px;background:currentColor}
+#compare{display:flex;border:1px solid #99978e;margin:0}
+#compare button{flex:1;height:43px}
+#compare [aria-pressed=true],.try{background:var(--ink);color:var(--paper)}
+.matrix,.graph,.path{margin:30px 0;padding:28px 5%;border:1px solid var(--rule);background:#faf9f5}
+.matrix{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-items:center;gap:26px}
+.cell,.indices{display:grid;grid-template-columns:repeat(8,1fr);text-align:center;font:12px/25px var(--mono)}
+.cell,.tile,#tone{height:89px;box-shadow:0 0 0 1px #d0cfc8;background:white}
+.tile,#tone{margin-bottom:25px}
+.cell span{border-right:1px solid #aaa9a3}
+.cell span:last-child{border:0}
+.notes label{font-size:14px}
+.notes input[type=range]{width:100%;--thumb:var(--red)}
+.notes output{letter-spacing:0}
+.tip{border-left:2px solid var(--red);padding-left:20px;font-size:15px;color:#55534d;margin:28px 0 0}
+.graph div{display:grid;grid-template-columns:93px 1fr 44px;font:14px/2.6 var(--mono);align-items:center}
+.graph div span{width:var(--v);height:9px;background:#57564f}
+.graph div:nth-child(2) span{background:var(--red)}
+.path svg{width:100%}
+.path div{display:flex;align-items:center;gap:22px}
+code{font-family:var(--mono);color:#352f2c}
+.diptych{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin-bottom:32px}
+dt{font-weight:600;margin-top:25px}
+article dd{margin:7px 0 22px}
+.try{padding:14px 24px;font-size:14px;gap:40px;margin-top:14px}
+.try:hover{background:var(--red)}
+.colophon{padding-top:0}
+.colophon a{text-decoration:underline;text-underline-offset:4px}
+@media(max-width:740px){
+  article{padding:0 6%}
+  article .intro{display:flex;flex-direction:column-reverse;gap:26px;padding-top:20px}
+  article .intro figure{width:min(100%,315px)}
+  article section{padding:42px 0}
+  article h1{margin:10px 0 0}
+  article p,article dd{font-size:15px}
+  .matrix{gap:12px;padding:16px 4%}
+  .matrix,.graph div,.notes output,.notes label{font-size:12px}
+  .graph div{grid-template-columns:78px 1fr 44px}
+  .indices{font-size:10px}
+  .notes header{font-size:13px;margin:0 6%}
+  .diptych{gap:10px}
+  .diptych figcaption{font-size:12px}
+}
