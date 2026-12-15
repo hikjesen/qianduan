@@ -1,4 +1,4 @@
-# HIko 前端作品集
+# 前端作品集
 
 [本地展览首页](index.html) · [开发约定](AGENTS.md)
 
@@ -23,8 +23,8 @@
 
 ## 继续开发
 
-`main` 收录完成的作品。新作品从最新主线开短期分支，例如 `codex/work-003`。多个对话同时开发时，各自使用独立的 Git worktree。完成后合回主线，作品目录长期保留。
+`main` 收录完成的作品。新作品从最新主线开短期分支，例如 `work-003`。多个对话同时开发时，各自使用独立的 Git worktree。完成后合回主线，作品目录长期保留。
 
 每件作品的运行环境、素材、验收工具和复现步骤都留在自己的目录中。浏览器验收命令分别见 [ASH](works/001-ash/README.md) 和 [万目](works/002-myriad-eyes/README.md)。
 
-最初的 ASH 仓库历史保留在主线上。需要对照归档前的完整版本时，可查看 [f5a7e39](https://github.com/hikjesen/qianduan/tree/f5a7e39)。
+最初的 ASH 仓库历史保留在主线上。需要对照归档前的完整版本时，可查看 [014b7f4](https://github.com/hikjesen/qianduan/tree/014b7f4)。

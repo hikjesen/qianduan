@@ -27,8 +27,7 @@ button svg,a svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-wid
 .top{top:0}
 .brand,nav,.spec{display:flex;align-items:center}
 .brand img{width:40px;margin-right:11px}
-.brand strong{font-size:27px;line-height:1;letter-spacing:-.08em;font-family:Arial,sans-serif}
-.brand span{margin-left:18px;padding-left:17px;border-left:1px solid #9b9a93;line-height:15px;letter-spacing:.16em;font-size:14px;font-weight:600}
+.brand span{margin-left:4px;line-height:15px;letter-spacing:.16em;font-size:14px;font-weight:600}
 nav{gap:clamp(20px,2.6vw,45px)}
 nav>*,.end button{min-height:42px;font-size:13px}
 main{height:100%;display:grid;grid-template-columns:1fr var(--print) 1fr;align-items:center;justify-items:center}
@@ -126,8 +125,7 @@ body.focus{--print:min(100vw,56.25dvh);background:#0c0c0b}
   .small{display:flex!important}
   main{display:flex;justify-content:center}
   .brand img{width:31px;margin-right:7px}
-  .brand strong{font-size:23px}
-  .brand span{margin-left:12px;padding-left:12px}
+  .brand span{margin-left:2px}
   .art i{width:8px;height:8px;opacity:.65}
   .art i:nth-child(odd){left:-12px}
   .art i:nth-child(even){right:-12px}

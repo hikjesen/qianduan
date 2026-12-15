@@ -1,4 +1,4 @@
-// HIko · 黑白制版。所有版都按行打包，左侧像素为低位，1 表示着墨。
+// 黑白制版。所有版都按行打包，左侧像素为低位，1 表示着墨。
 (() => {
   'use strict';
   const width = 720, height = 1280, count = 100, bytes = width * height / 8;
